@@ -6,6 +6,7 @@ import { CATEGORIES, CATEGORY_ORDER, STAT_NAME } from '../../data/categories.js'
 import { getStage } from '../../data/stages.js'
 import { Panel, PartTile, Radar, StatBars, StatLine, CatChip, Empty } from '../common.jsx'
 import { sfx } from '../../game/sfx.js'
+import { askConfirm, askText } from '../dialogs.jsx'
 
 const GAP = 10
 
@@ -431,8 +432,8 @@ function Storage({ game, act, onLoad }) {
             </button>
             <button
               className="btn sm"
-              onClick={() => {
-                const n = window.prompt('장치 이름을 지어 주세요', d.name)
+              onClick={async () => {
+                const n = await askText('장치 이름을 지어 주세요', d.name)
                 if (n) act(E.renameDevice, d.id, n)
               }}
             >
@@ -440,8 +441,8 @@ function Storage({ game, act, onLoad }) {
             </button>
             <button
               className="btn sm"
-              onClick={() => {
-                if (window.confirm(`${d.name}을(를) 분해할까요? 부품은 모두 돌아옵니다.`)) act(E.disassemble, d.id)
+              onClick={async () => {
+                if (await askConfirm(`${d.name}을(를) 분해할까요? 부품은 모두 부품함으로 돌아옵니다.`, { ok: '분해' })) act(E.disassemble, d.id)
               }}
             >
               분해

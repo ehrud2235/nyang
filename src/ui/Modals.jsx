@@ -11,6 +11,7 @@ import { PartTile, Radar, StatLine } from './common.jsx'
 import { won } from '../game/util.js'
 import { sfx } from '../game/sfx.js'
 import { drawShareCard } from './shareCard.js'
+import { askText } from './dialogs.jsx'
 
 function Dialog({ children, onClose, className = '', code }) {
   return (
@@ -171,8 +172,8 @@ export function CraftModal({ m, onClose, act }) {
         {d && (
           <button
             className="btn"
-            onClick={() => {
-              const n = window.prompt('장치 이름을 지어 주세요', d.name)
+            onClick={async () => {
+              const n = await askText('장치 이름을 지어 주세요', d.name)
               if (n) act(E.renameDevice, d.id, n)
             }}
           >
@@ -340,6 +341,7 @@ export function ExamSheet({ m, onClose, onPhase }) {
 export function ResultModal({ m, onClose }) {
   const r = m.result
   const [img, setImg] = useState(null)
+  const [note, setNote] = useState('')
   useEffect(() => {
     const url = drawShareCard(r)
     setImg(url)
@@ -365,10 +367,18 @@ export function ResultModal({ m, onClose }) {
         await navigator.share({ text: shareText })
         return
       }
+      await copy()
+    } catch (e) {
+      if (e?.name === 'AbortError') return // 사용자가 공유 창을 닫음
+      await copy()
+    }
+  }
+  const copy = async () => {
+    try {
       await navigator.clipboard.writeText(shareText)
-      alert('결과 문구를 복사했습니다. 이미지는 "이미지 저장"으로 받으세요.')
+      setNote('결과 문구를 복사했습니다. SNS에 붙여 넣으세요.')
     } catch {
-      /* 사용자가 취소 */
+      setNote('복사할 수 없는 환경입니다. 카드 이미지를 길게 눌러(또는 우클릭) 저장하세요.')
     }
   }
   return (
@@ -393,12 +403,17 @@ export function ResultModal({ m, onClose }) {
               <b>{getStage(m.graduated + 1).name}</b> 단계가 열렸다. 새로운 부품, 연구, 시험, 아르바이트를 확인하자.
             </div>
           )}
+          {note && <div className="small muted">{note}</div>}
+          <div className="small muted">카드 이미지를 길게 누르거나 우클릭해서 저장할 수도 있습니다.</div>
           <div className="dlg-actions wrap">
             <button className="btn" onClick={download} disabled={!img}>
               이미지 저장
             </button>
             <button className="btn" onClick={share} disabled={!img}>
               공유하기
+            </button>
+            <button className="btn" onClick={copy}>
+              문구 복사
             </button>
             <button className="btn primary" onClick={onClose}>
               {m.preview ? '닫기' : '계속하기'}

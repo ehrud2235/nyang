@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { askConfirm } from './dialogs.jsx'
 
 export default function TitleScreen({ hasSave, onNew, onContinue, saveInfo }) {
   const [name, setName] = useState('')
@@ -29,9 +30,9 @@ export default function TitleScreen({ hasSave, onNew, onContinue, saveInfo }) {
         ) : (
           <form
             className="ts-actions"
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault()
-              if (hasSave && !window.confirm('기존 저장 데이터가 사라집니다. 새로 시작할까요?')) return
+              if (hasSave && !(await askConfirm('기존 저장 데이터가 사라집니다. 새로 시작할까요?', { ok: '새로 시작', danger: true }))) return
               onNew(name || '민준')
             }}
           >

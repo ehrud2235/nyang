@@ -17,6 +17,7 @@ import CodexPanel from './ui/panels/CodexPanel.jsx'
 import GrowthPanel from './ui/panels/GrowthPanel.jsx'
 import { StoryModal, JobModal, CraftModal, EventModal, ExamSheet, ResultModal } from './ui/Modals.jsx'
 import { fmtHour } from './game/util.js'
+import { DialogHost, askConfirm } from './ui/dialogs.jsx'
 import { sfx } from './game/sfx.js'
 
 const JOB_PLACE = Object.fromEntries(JOBS.map((j) => [j.id, j.place]))
@@ -145,10 +146,10 @@ export default function App() {
     act(E.takeExam, examId, deviceId)
   }
 
-  const doSleep = () => {
+  const doSleep = async () => {
     if (busy || sleeping) return
     const left = E.hoursLeft(game)
-    if (left >= 2 && !window.confirm(`아직 ${left}시간이 남았습니다. 오늘을 마치고 잘까요?`)) return
+    if (left >= 2 && !(await askConfirm(`아직 ${left}시간이 남았습니다. 오늘을 마치고 잘까요?`, { ok: '잠자기' }))) return
     setPanel(null)
     setSleeping({ day: game.day + 1 })
     setTimeout(() => {
@@ -163,8 +164,8 @@ export default function App() {
     if (wasExam) setPanel('mission')
   }
 
-  const reset = () => {
-    if (!window.confirm('모든 진행 상황이 삭제됩니다. 정말 처음부터 다시 시작할까요?')) return
+  const reset = async () => {
+    if (!(await askConfirm('모든 진행 상황이 삭제됩니다. 정말 처음부터 다시 시작할까요?', { ok: '삭제하고 처음부터', danger: true }))) return
     clearGame()
     setGame(null)
     setPanel(null)
@@ -212,6 +213,7 @@ export default function App() {
             setScreen('game')
           }}
         />
+        <DialogHost />
       </div>
     )
   }
@@ -263,6 +265,7 @@ export default function App() {
       {modal?.type === 'craft' && <CraftModal m={modal} onClose={closeModal} act={act} />}
       {modal?.type === 'event' && <EventModal m={modal} onClose={closeModal} />}
       {modal?.type === 'result' && <ResultModal m={modal} onClose={closeModal} />}
+      <DialogHost />
     </div>
   )
 }

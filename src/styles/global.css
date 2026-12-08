@@ -2174,6 +2174,28 @@ b {
   background: var(--gold);
 }
 
+.dialog-backdrop.top {
+  z-index: 90;
+}
+.small-dialog {
+  width: min(380px, 100%);
+}
+.dlg-msg {
+  font-size: 15px;
+  line-height: 1.55;
+  margin: 4px 0 6px;
+}
+.dlg-input {
+  width: 100%;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  padding: 9px 11px;
+  font-size: 16px;
+  font-weight: 700;
+  background: #fffdf8;
+  outline: none;
+}
+
 /* 시험지 */
 .exam-sheet .panel-body {
   background: var(--paper2);
