@@ -338,6 +338,15 @@ export function ExamSheet({ m, onClose, onPhase }) {
   )
 }
 
+// 다른 페이지 안(iframe)에 들어가 있으면 다운로드·공유가 막혀 있는 경우가 많다.
+const EMBEDDED = (() => {
+  try {
+    return window.self !== window.top
+  } catch {
+    return true
+  }
+})()
+
 export function ResultModal({ m, onClose }) {
   const r = m.result
   const [img, setImg] = useState(null)
@@ -404,14 +413,20 @@ export function ResultModal({ m, onClose }) {
             </div>
           )}
           {note && <div className="small muted">{note}</div>}
-          <div className="small muted">카드 이미지를 길게 누르거나 우클릭해서 저장할 수도 있습니다.</div>
+          <div className="small muted">
+            {EMBEDDED ? '카드 이미지를 길게 누르거나 우클릭해서 저장하세요.' : '카드 이미지를 길게 누르거나 우클릭해서 저장할 수도 있습니다.'}
+          </div>
           <div className="dlg-actions wrap">
-            <button className="btn" onClick={download} disabled={!img}>
-              이미지 저장
-            </button>
-            <button className="btn" onClick={share} disabled={!img}>
-              공유하기
-            </button>
+            {!EMBEDDED && (
+              <button className="btn" onClick={download} disabled={!img}>
+                이미지 저장
+              </button>
+            )}
+            {!EMBEDDED && (
+              <button className="btn" onClick={share} disabled={!img}>
+                공유하기
+              </button>
+            )}
             <button className="btn" onClick={copy}>
               문구 복사
             </button>

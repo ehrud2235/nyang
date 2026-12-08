@@ -21,6 +21,7 @@ function tone(freq, dur = 0.08, type = 'square', vol = 0.05, slide = 0) {
   if (muted) return
   try {
     ctx = ctx || new (window.AudioContext || window.webkitAudioContext)()
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {}) // 클릭 시점에 소리 잠금 해제
     const t = ctx.currentTime
     const o = ctx.createOscillator()
     const g = ctx.createGain()
