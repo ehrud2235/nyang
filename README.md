@@ -14,15 +14,49 @@ npm install
 npm run dev        # 개발 서버 (http://localhost:5173) — 혼자 하기 + 온라인 둘 다
 ```
 
-배포(친구들과 온라인으로 하기):
+## 온라인으로 하기 (배포)
+
+Node 서버 하나가 게임 페이지와 온라인 방(WebSocket `/ws`)을 같이 제공합니다. 방법은 셋 중 하나:
+
+### 1. Render 무료 서버 (추천, 클릭만으로 끝)
+
+1. [render.com](https://render.com) 에 GitHub 계정으로 가입
+2. 대시보드 오른쪽 위 **New → Blueprint**
+3. 이 저장소(`nyang`)를 고르고, 브랜치를 게임 코드가 있는 브랜치로 선택
+4. 저장소의 `render.yaml` 을 읽어 서버 설정이 자동으로 채워짐 → **Apply**
+5. 빌드가 끝나면(3~5분) `https://turing-exam-xxxx.onrender.com` 같은 주소가 생김 → 그 주소를 친구들에게 공유
+
+무료 서버는 15분 동안 아무도 안 들어오면 잠듭니다. 처음 들어갈 때 30초~1분쯤 깨어나는 시간이 걸리고,
+잠들면 진행 중이던 방은 사라집니다. 같은 브랜치에 push 하면 자동으로 다시 배포됩니다.
+
+### 2. 같은 와이파이에서 (내 컴퓨터가 서버)
 
 ```bash
+npm install
 npm run build
 npm start          # http://localhost:8787 (PORT 환경변수로 변경)
 ```
 
-Node 서버 하나가 게임 페이지와 온라인 방(WebSocket `/ws`)을 같이 제공합니다. 같은 와이파이라면 `http://내PC_IP:8787` 로 접속하면 되고,
-인터넷으로 하려면 Render / Railway / Fly.io 같은 Node 호스팅에 올리면 됩니다 (`npm run build && npm start`).
+친구들은 `http://내PC_IP:8787` 로 접속합니다 (윈도우 `ipconfig`, 맥 `ipconfig getifaddr en0` 으로 IP 확인).
+방화벽이 8787 포트를 막으면 허용해 주세요.
+
+### 3. Docker (Fly.io, Railway, 집 서버 등)
+
+```bash
+docker build -t turing-exam .
+docker run -p 8787:8787 turing-exam
+```
+
+### 서버가 해 주는 것
+
+- 방 코드로 모이기, 방장이 감독관·시간·난이도·봇 수 설정
+- 20Hz 서버 판정. 감독관에게는 시야 밖 학생 동작과 '누가 인간인지'를 아예 보내지 않음
+- **끊겨도 이어하기**: 새로고침하거나 와이파이가 잠깐 끊겨도 같은 자리로 돌아옴. 그동안은 봇이 대신 연기
+- 로비에서 끊긴 사람은 30초 기다려 줌, 같은 사람이 다른 창으로 들어오면 이전 창 정리
+- 상단에 핑(ms) 표시, 끊기면 화면 위에 "다시 연결하는 중" 안내
+- 메시지 폭주·잘못된 메시지 차단, 정적 파일 gzip, `/health` 상태 확인
+
+서버를 켠 상태에서 `npm run test:online` 으로 온라인 동작(참가·역할·정보 숨김·끊김 복귀·폭주 차단)을 한 번에 점검할 수 있습니다.
 
 페이지를 정적 호스팅에 따로 올리고 서버만 다른 곳에 두려면 주소 뒤에 `?server=wss://서버주소/ws` 를 붙이세요.
 혼자 하기 모드는 서버 없이 정적 파일(`dist/`)만으로도 동작합니다.
@@ -82,8 +116,11 @@ src/
   net/            LocalSession(혼자) / RemoteSession(온라인) / WebSocket 클라이언트
   scene/          react-three-fiber 3D: 시험장, 학생, 감독관, 시야
   ui/             타이틀, 로비, HUD, 결과, 효과음
-server/index.js   방 관리 + 서버 권한 시뮬레이션 (20Hz)
-scripts/balance.mjs  봇 vs 봇 밸런스 측정
+server/index.js   방 관리 + 서버 권한 시뮬레이션 (20Hz), 끊김 복귀, 정적 파일
+scripts/balance.mjs      봇 vs 봇 밸런스 측정
+scripts/online-test.mjs  온라인 프로토콜 점검
+render.yaml       Render 배포 설정
+Dockerfile        컨테이너 이미지
 ```
 
 ## 밸런스 조정

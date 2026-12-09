@@ -355,7 +355,7 @@ export function viewFor(g, viewer) {
       alive: s.alive,
       dead: s.dead,
       pose: vis ? s.pose : 'write',
-      poseT: vis ? s.poseT : 0,
+      poseT: vis ? r2(s.poseT) : 0,
       vis,
     }
     if (isTeacher && vis && s.alive && s.paper && dist(T.x, T.z, s.x, s.z) <= TEACHER.paperRange) o.paper = true
@@ -367,16 +367,16 @@ export function viewFor(g, viewer) {
     return o
   })
   const v = {
-    t: g.t,
+    t: r2(g.t),
     phase: g.phase,
-    countdown: g.countdown,
-    timeLeft: g.timeLeft,
+    countdown: r2(g.countdown),
+    timeLeft: r2(g.timeLeft),
     duration: g.duration,
     passScore: g.passScore,
     teacher: {
-      x: T.x,
-      z: T.z,
-      angle: T.angle,
+      x: r3(T.x),
+      z: r3(T.z),
+      angle: r3(T.angle),
       alive: T.alive,
       walking: T.walking,
       accuse: T.accuse ? { seat: T.accuse.seat, p: clamp(T.accuse.t / TEACHER.accuseHold, 0, 1) } : null,
@@ -399,8 +399,8 @@ export function viewFor(g, viewer) {
       answered: s.answered,
       memory: s.memory,
       memoryMax: EXAM.memory,
-      cheatAcc: s.cheatAcc,
-      writeAcc: s.writeAcc,
+      cheatAcc: r2(s.cheatAcc),
+      writeAcc: r2(s.writeAcc),
       sheetLeft: s.sheetLeft,
       palmLeft: s.palmLeft,
       pose: s.pose,
@@ -416,6 +416,10 @@ export function viewFor(g, viewer) {
   }
   return v
 }
+
+// 네트워크로 보낼 숫자는 짧게
+const r2 = (v) => Math.round(v * 100) / 100
+const r3 = (v) => Math.round(v * 1000) / 1000
 
 export function publicEvents(g, sinceId, viewer) {
   const out = []

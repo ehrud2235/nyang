@@ -6,7 +6,7 @@ import { useSlowView, useStudentControls } from './hooks.js'
 import { sfx, setMuted, isMuted } from './sfx.js'
 import { seatLabel } from '../sim/constants.js'
 
-export default function GameScreen({ session, onExit, onAgain, againLabel, menuLabel, myId }) {
+export default function GameScreen({ session, onExit, onAgain, againLabel, menuLabel, myId, latency, banner }) {
   const view = useSlowView(session, 10)
   const role = session.role
   const [notes, setNotes] = useState({})
@@ -123,6 +123,7 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
         view={view}
         role={role}
         onExit={onExit}
+        latency={session.kind === 'remote' ? latency : undefined}
         muted={muted}
         onMute={() => {
           setMuted(!muted)
@@ -135,6 +136,7 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
       <Feed items={feed} />
       <BigStamp stamp={stamp} />
       <Countdown view={view} />
+      {banner}
       {ended && showResult && (
         <Result
           view={view}

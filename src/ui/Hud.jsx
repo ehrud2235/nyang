@@ -5,7 +5,7 @@ export function fmtTime(s) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function TopBar({ view, role, onExit, muted, onMute }) {
+export function TopBar({ view, role, onExit, muted, onMute, latency }) {
   if (!view) return null
   const urgent = view.phase === 'exam' && view.timeLeft <= 20
   return (
@@ -19,6 +19,11 @@ export function TopBar({ view, role, onExit, muted, onMute }) {
         {fmtTime(view.phase === 'countdown' ? view.duration : view.timeLeft)}
       </div>
       <div className="tb-right">
+        {latency !== undefined && (
+          <span className={`ping ${latency == null ? '' : latency < 120 ? 'good' : latency < 250 ? 'mid' : 'bad'}`} title="서버 왕복 지연">
+            {latency == null ? '…' : `${latency}ms`}
+          </span>
+        )}
         <span className={`role-chip ${role}`}>{role === 'teacher' ? '감독관' : role === 'student' ? '학생 (인간)' : '관전'}</span>
         <span className="tb-humans" title="아직 살아있는 인간 학생 수">
           숨은 인간 <b>{view.humansLeft}</b>/{view.humansTotal}

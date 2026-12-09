@@ -17,6 +17,25 @@ export default function Lobby({ online, onBack, name, setName }) {
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room') || '')
   const isHost = room && room.hostId === myId
 
+  if (status === 'closed' && !room && online.lost) {
+    return (
+      <div className="title-screen">
+        <div className="title-card narrow">
+          <h2>서버와 연결이 끊겼어요</h2>
+          <p className="muted">{error || '네트워크 상태를 확인하고 다시 연결해 보세요.'}</p>
+          <div className="lobby-actions row">
+            <button className="btn primary" onClick={() => client.reconnect()}>
+              다시 연결
+            </button>
+            <button className="btn" onClick={onBack}>
+              ← 메뉴로
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   if (status === 'closed' && !room) {
     return (
       <div className="title-screen">
@@ -39,7 +58,7 @@ export default function Lobby({ online, onBack, name, setName }) {
       <div className="title-screen">
         <div className="title-card narrow">
           <h2>온라인 방</h2>
-          <p className="muted">{status === 'open' ? '서버에 연결됨' : '서버에 연결하는 중…'}</p>
+          <p className="muted">{status === 'open' ? '서버에 연결됨' : status === 'reconnecting' && online.lost ? '다시 연결하는 중…' : '서버에 연결하는 중…'}</p>
           <label className="field">
             <span>내 이름</span>
             <input value={name} maxLength={12} onChange={(e) => setName(e.target.value)} placeholder="닉네임" />
@@ -93,6 +112,7 @@ export default function Lobby({ online, onBack, name, setName }) {
               {room.players.map((p) => (
                 <li key={p.id} className={p.connected ? '' : 'off'}>
                   <span>{p.name}</span>
+                  {!p.connected && <span className="tag off">재접속 대기</span>}
                   {p.id === room.hostId && <span className="tag">방장</span>}
                   {p.id === myId && <span className="tag me">나</span>}
                   {st.teacher === p.id && <span className="tag teacher">감독관</span>}
