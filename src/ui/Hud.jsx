@@ -1,193 +1,206 @@
-import { useEffect, useRef, useState } from 'react'
-import * as E from '../game/engine.js'
-import { getStage, xpToNext, DAY_START } from '../data/stages.js'
-import { RESEARCH_MAP } from '../data/research.js'
-import { won, fmtHour } from '../game/util.js'
-import { Icon } from './Icons.jsx'
+import { EXAM, seatLabel } from '../sim/constants.js'
 
-export const LEFT_MENU = [
-  { id: 'growth', label: '성장', icon: Icon.growth },
-  { id: 'job', label: '아르바이트', short: '알바', icon: Icon.job },
-  { id: 'shop', label: '상점', icon: Icon.shop },
-  { id: 'workshop', label: '공방', icon: Icon.workshop },
-]
-export const RIGHT_MENU = [
-  { id: 'mission', label: '미션', icon: Icon.mission },
-  { id: 'codex', label: '도감', icon: Icon.codex },
-  { id: 'research', label: '연구', icon: Icon.research },
-]
-
-function useBump(value) {
-  const [bump, setBump] = useState(false)
-  const prev = useRef(value)
-  useEffect(() => {
-    if (prev.current !== value) {
-      setBump(value > prev.current ? 'up' : 'down')
-      prev.current = value
-      const t = setTimeout(() => setBump(false), 600)
-      return () => clearTimeout(t)
-    }
-  }, [value])
-  return bump
+export function fmtTime(s) {
+  s = Math.max(0, Math.ceil(s))
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 }
 
-export function TopBar({ game, onMenu }) {
-  const st = getStage(game.stage)
-  const need = xpToNext(game.level)
-  const mb = useBump(game.money)
-  const rb = useBump(game.rp)
-  const lb = useBump(game.level)
+export function TopBar({ view, role, onExit, muted, onMute }) {
+  if (!view) return null
+  const urgent = view.phase === 'exam' && view.timeLeft <= 20
   return (
-    <header className="topbar">
-      <div className="tb-brand" onClick={() => onMenu('growth')}>
-        <span className="logo mono">CHEAT CAT</span>
-        <span className="tb-stage">
-          <span className="mono">S{game.stage}</span> {st.name}
+    <div className="topbar">
+      <div className="tb-left">
+        <span className="tb-title">튜링 고사</span>
+        <span className="tb-sub">3교시 · 수학</span>
+      </div>
+      <div className={`tb-clock ${urgent ? 'urgent' : ''}`}>
+        <span className="tb-clock-label">남은 시간</span>
+        {fmtTime(view.phase === 'countdown' ? view.duration : view.timeLeft)}
+      </div>
+      <div className="tb-right">
+        <span className={`role-chip ${role}`}>{role === 'teacher' ? '감독관' : role === 'student' ? '학생 (인간)' : '관전'}</span>
+        <span className="tb-humans" title="아직 살아있는 인간 학생 수">
+          숨은 인간 <b>{view.humansLeft}</b>/{view.humansTotal}
         </span>
-      </div>
-      <div className="tb-stats">
-        <div className={`tb-stat lv ${lb ? 'bump' : ''}`} title="레벨 / 경험치">
-          <span className="ts-label">Lv</span>
-          <span className="ts-val mono">{game.level}</span>
-          <div className="xpbar">
-            <i style={{ width: `${(game.xp / need) * 100}%` }} />
-          </div>
-          <span className="ts-sub mono">
-            {game.xp}/{need}
-          </span>
-        </div>
-        <div className={`tb-stat ${mb ? `bump ${mb}` : ''}`} title="자금">
-          <span className="ts-label">자금</span>
-          <span className="ts-val mono">{won(game.money)}</span>
-        </div>
-        <div className={`tb-stat ${rb ? `bump ${rb}` : ''}`} title="연구 포인트 (조립·시험으로 획득)">
-          <span className="ts-label">RP</span>
-          <span className="ts-val mono">{game.rp}</span>
-        </div>
-      </div>
-    </header>
-  )
-}
-
-export function SideNav({ items, side, panel, onMenu, badges = {} }) {
-  return (
-    <nav className={`sidenav ${side}`}>
-      {items.map((it) => (
-        <button key={it.id} className={`nav-btn ${panel === it.id ? 'on' : ''}`} onClick={() => onMenu(it.id)}>
-          <it.icon size={24} />
-          <span>{it.label}</span>
-          {badges[it.id] ? <i className="nav-badge">{badges[it.id]}</i> : null}
+        <button className="icon-btn" onClick={onMute} title="소리">
+          {muted ? '🔇' : '🔊'}
         </button>
-      ))}
-    </nav>
-  )
-}
-
-export function TabBar({ panel, onMenu, badges = {} }) {
-  return (
-    <nav className="tabbar">
-      {[...LEFT_MENU, ...RIGHT_MENU].map((it) => (
-        <button key={it.id} className={`tab-btn ${panel === it.id ? 'on' : ''}`} onClick={() => onMenu(it.id)}>
-          <it.icon size={20} />
-          <span>{it.short || it.label}</span>
-          {badges[it.id] ? <i className="nav-badge">{badges[it.id]}</i> : null}
+        <button className="icon-btn" onClick={onExit} title="나가기">
+          ✕
         </button>
-      ))}
-    </nav>
+      </div>
+    </div>
   )
 }
 
-export function BottomBar({ game, onSleep, onMenu, compact }) {
-  const left = E.hoursLeft(game)
-  const end = E.dayEnd(game)
-  const total = end - DAY_START
-  const ra = game.research.active
-  const r = ra && RESEARCH_MAP[ra.id]
-  const q = E.currentQuest(game)
-  const [showLog, setShowLog] = useState(false)
-  const last = game.log[0]
+const CHEAT_LABEL = { lookL: '옆자리 훔쳐보는 중', lookR: '옆자리 훔쳐보는 중', lap: '커닝페이퍼 보는 중', palm: '손바닥 보는 중' }
+
+export function StudentHud({ view, controls }) {
+  const me = view?.me
+  if (!me) return null
+  const pass = view.passScore
+  const cells = []
+  for (let i = 0; i < EXAM.questions; i++) {
+    const cls = i < me.answered ? 'done' : i < me.answered + me.memory ? 'mem' : ''
+    cells.push(<span key={i} className={`cell ${cls} ${i === pass - 1 ? 'passline' : ''}`} />)
+  }
+  const cheating = me.hold && CHEAT_LABEL[me.hold]
+  let prog = null
+  if (me.alive && view.phase === 'exam') {
+    if (cheating) {
+      const ok =
+        me.memory < me.memoryMax &&
+        ((me.hold === 'lookL' && me.canL) || (me.hold === 'lookR' && me.canR) || (me.hold === 'lap' && me.sheetLeft > 0) || (me.hold === 'palm' && me.palmLeft > 0))
+      prog = { label: ok ? cheating : me.memory >= me.memoryMax ? '머리가 꽉 찼다 — 필기로 옮겨 적자' : '여기선 베낄 게 없다', p: ok ? me.cheatAcc : 0, kind: ok ? 'cheat' : 'none' }
+    } else if (me.memory > 0 && me.pose === 'write') prog = { label: '외운 답 옮겨 적는 중', p: me.writeAcc, kind: 'write' }
+  }
+  const btn = (hold, key, label, sub, ok) => (
+    <button
+      className={`key-btn ${me.hold === hold ? 'on' : ''} ${ok ? '' : 'dim'}`}
+      onPointerDown={(e) => {
+        e.preventDefault()
+        controls.current?.press(hold)
+      }}
+      onPointerUp={() => controls.current?.release(hold)}
+      onPointerLeave={() => controls.current?.release(hold)}
+    >
+      <kbd>{key}</kbd>
+      <span className="kb-label">{label}</span>
+      <span className="kb-sub">{sub}</span>
+    </button>
+  )
+  const emote = (e, key, label) => (
+    <button className="emote-btn" onClick={() => controls.current?.emote(e)}>
+      <kbd>{key}</kbd> {label}
+    </button>
+  )
   return (
-    <footer className={`bottombar ${compact ? 'compact' : ''}`}>
-      <div className="bb-time">
-        <div className="bb-clock mono">
+    <>
+      <div className="panel sheet-panel">
+        <div className="panel-head">
+          <span>내 답안지 · {me.label}</span>
+          <b className={me.answered >= pass ? 'ok' : ''}>
+            {me.answered}/{EXAM.questions}
+          </b>
+        </div>
+        <div className="cells">{cells}</div>
+        <div className="sheet-meta">
           <span>
-            DAY {game.day} · 남은 {left}h
+            합격선 <b>{pass}</b>문항
           </span>
-          <b>{fmtHour(game.hour)}</b>
+          <span>
+            외운 답{' '}
+            {Array.from({ length: me.memoryMax }, (_, i) => (
+              <i key={i} className={`dot ${i < me.memory ? 'on' : ''}`} />
+            ))}
+          </span>
         </div>
-        <div className="hours" title={`남은 시간 ${left}시간`}>
-          {Array.from({ length: total }).map((_, i) => (
-            <i key={i} className={i < game.hour - DAY_START ? 'used' : ''} />
-          ))}
+        <div className={`prog ${prog ? prog.kind : 'idle'}`}>
+          <div className="prog-bar" style={{ width: `${Math.round((prog?.p || 0) * 100)}%` }} />
+          <span>{prog ? prog.label : me.memory > 0 ? '아무 키도 안 누르면 필기 = 옮겨 적기' : '필기하는 척 중…'}</span>
         </div>
-        <button className={`btn sm ${left < 1 ? 'accent pulse' : ''}`} onClick={onSleep}>
-          <Icon.moon size={14} /> 잠자기
-        </button>
+        <div className="alerts">
+          {me.seen && <span className="alert red">👁 선생님 시야 안</span>}
+          {me.near && <span className="alert orange">⚠ 선생님이 가까이 있다</span>}
+          {!me.seen && !me.near && view.phase === 'exam' && <span className="alert green">지금은 안 보고 있다</span>}
+        </div>
       </div>
-      <div className="bb-mid">
-        {q && (
-          <button className="bb-goal" onClick={() => onMenu(q.panel)}>
-            <span className="goal-tag">다음 할 일</span>
-            <span className="goal-text">{q.hint}</span>
-            <Icon.arrow size={14} />
-          </button>
-        )}
-        {r && (
-          <div className="bb-task" onClick={() => onMenu('research')}>
-            <span className="small muted">연구 중</span>
-            <span className="small">{r.name}</span>
-            <div className="bar thin">
-              <i style={{ width: `${(ra.progress / ra.hours) * 100}%` }} />
-            </div>
-          </div>
-        )}
-      </div>
-      {!compact && (
-        <div className="bb-log" onClick={() => setShowLog(!showLog)}>
-          <Icon.bell size={15} />
-          <span className={`log-last t-${last?.type}`}>{last?.text}</span>
-          {showLog && (
-            <div className="log-pop" onClick={(e) => e.stopPropagation()}>
-              <div className="lp-head">
-                <b>알림 기록</b>
-                <button className="icon-btn" onClick={() => setShowLog(false)}>
-                  <Icon.close size={16} />
-                </button>
-              </div>
-              {game.log.map((l) => (
-                <div key={l.id} className={`lp-row t-${l.type}`}>
-                  <span className="mono small muted">
-                    D{l.day} {fmtHour(l.hour)}
-                  </span>
-                  <span>{l.text}</span>
-                </div>
-              ))}
-            </div>
-          )}
+      <div className="panel keys-panel">
+        <div className="panel-head">
+          <span>치팅 (꾹 누르기)</span>
         </div>
-      )}
-    </footer>
+        <div className="key-grid">
+          {btn('lookL', 'A', '◀ 왼쪽 훔쳐보기', me.hasL ? (me.canL ? '베낄 답 있음' : '더 앞선 답 없음') : '창문뿐', me.canL)}
+          {btn('lookR', 'D', '오른쪽 훔쳐보기 ▶', me.hasR ? (me.canR ? '베낄 답 있음' : '더 앞선 답 없음') : '벽뿐', me.canR)}
+          {btn('lap', 'S', '커닝페이퍼', `남은 답 ${me.sheetLeft} · 가까이선 들킴`, me.sheetLeft > 0)}
+          {btn('palm', 'W', '손바닥', `남은 답 ${me.palmLeft} · 느림`, me.palmLeft > 0)}
+        </div>
+        <div className="panel-head small">
+          <span>위장 (AI처럼 딴짓)</span>
+        </div>
+        <div className="emote-row">
+          {emote('stretch', '1', '기지개')}
+          {emote('scratch', '2', '머리 긁기')}
+          {emote('yawn', '3', '하품')}
+          {emote('chin', '4', '턱 괴기')}
+          {emote('lookUp', '5', '시계 보기')}
+        </div>
+      </div>
+    </>
   )
 }
 
-export function Toasts({ log, x, paused }) {
-  const [items, setItems] = useState([])
-  const seen = useRef(log[0]?.id || 0)
-  useEffect(() => {
-    if (paused) return
-    const fresh = log.filter((l) => l.id > seen.current && l.toast).reverse()
-    if (log[0]) seen.current = Math.max(seen.current, log[0].id)
-    if (!fresh.length) return
-    setItems((it) => [...it, ...fresh].slice(-3))
-    for (const f of fresh) setTimeout(() => setItems((it) => it.filter((x) => x.id !== f.id)), 3600)
-  }, [log, paused])
+export function TeacherHud({ view, local }) {
+  if (!view) return null
+  const L = local.current
+  let hoverMsg = '학생에게 마우스를 올려 보세요'
+  if (L.hover != null) {
+    hoverMsg = L.canAccuse ? `${seatLabel(L.hover)} — 좌클릭을 꾹 누르면 적발` : `${seatLabel(L.hover)} — 더 가까이, 시야 안에서만 적발 가능`
+  }
   return (
-    <div className="toasts" style={x ? { left: x } : undefined}>
-      {items.map((t) => (
-        <div key={t.id} className={`toast t-${t.type}`}>
-          {t.text}
+    <>
+      <div className="panel teacher-panel">
+        <div className="panel-head">
+          <span>감독관 수칙</span>
+        </div>
+        <ul className="rules">
+          <li>
+            <kbd>W</kbd>
+            <kbd>A</kbd>
+            <kbd>S</kbd>
+            <kbd>D</kbd> 이동 · <b>마우스</b>로 시선
+          </li>
+          <li>
+            시야(노란 부채꼴) <b>밖 학생은 보이지 않는다</b>
+          </li>
+          <li>
+            <b>좌클릭 꾹</b> = 적발 (빨간 원 안, 가까이서만)
+          </li>
+          <li>
+            <b>우클릭</b> = 메모 표시 (? → ! → 지우기)
+          </li>
+          <li className="warn">AI 학생을 잡으면 당신이 죽는다</li>
+        </ul>
+      </div>
+      <div className={`hover-tip ${L.hover != null ? (L.canAccuse ? 'ok' : 'far') : ''}`}>{hoverMsg}</div>
+    </>
+  )
+}
+
+export function SpectatorHud() {
+  return <div className="hover-tip far">관전 중 — 주황색 '인간' 표시가 숨어 있는 진짜 플레이어</div>
+}
+
+export function Countdown({ view }) {
+  if (!view || view.phase !== 'countdown') return null
+  const n = Math.ceil(view.countdown)
+  return (
+    <div className="countdown">
+      <div className="cd-num">{n > 0 ? n : '시작'}</div>
+      <div className="cd-sub">곧 시험이 시작됩니다</div>
+    </div>
+  )
+}
+
+export function Feed({ items }) {
+  return (
+    <div className="feed">
+      {items.map((it) => (
+        <div key={it.id} className={`feed-item ${it.kind}`}>
+          {it.text}
         </div>
       ))}
+    </div>
+  )
+}
+
+export function BigStamp({ stamp }) {
+  if (!stamp) return null
+  return (
+    <div className={`bigstamp ${stamp.kind}`} key={stamp.id}>
+      <div className="bs-main">{stamp.main}</div>
+      {stamp.sub && <div className="bs-sub">{stamp.sub}</div>}
     </div>
   )
 }

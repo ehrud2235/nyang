@@ -1,0 +1,73 @@
+// 게임 전역 상수. 서버와 브라우저가 같이 쓴다.
+
+export const COLS = 5
+export const ROWS = 4
+export const SEATS = COLS * ROWS
+export const SEAT_DX = 2.4
+export const SEAT_DZ = 2.5
+export const ROW_Z0 = -2.4
+
+// 좌표계: x+ 가 화면 왼쪽, z+ 가 교실 뒤쪽(카메라에서 멀어지는 쪽).
+// 학생은 -z(칠판/카메라 쪽)를 바라본다. col 0 이 화면 왼쪽.
+export function seatPos(i) {
+  const col = i % COLS
+  const row = Math.floor(i / COLS)
+  return { col, row, x: ((COLS - 1) / 2 - col) * SEAT_DX, z: ROW_Z0 + row * SEAT_DZ }
+}
+
+export const HALL = { minX: -7.4, maxX: 7.4, minZ: -6.2, maxZ: 7.2 }
+export const DESK = { w: 1.25, d: 0.72, h: 0.74, offZ: -0.6 }
+// 학생+책상+의자를 막는 충돌 상자 (좌석 기준)
+export const SEAT_BOX = { hx: 0.66, z0: -0.98, z1: 0.52 }
+export const PODIUM = { x: 5.6, z: -5.5, hx: 0.6, hz: 0.32 }
+
+export const TEACHER = {
+  radius: 0.3,
+  speed: 3.1,
+  turnRate: 6.5, // rad/s — 시선은 순간이동하지 않는다
+  coneHalf: 0.62, // 약 35도
+  coneRange: 8.2,
+  catchRange: 3.3,
+  accuseHold: 0.8,
+  paperRange: 3.2,
+  spawn: { x: 1.2, z: -4.4, angle: 0 },
+}
+
+export const EXAM = {
+  questions: 20,
+  passScore: 12,
+  duration: 180,
+  countdown: 3.5,
+  memory: 2, // 한 번에 기억할 수 있는 답 수
+  writeTime: 1.0, // 기억한 답 1개를 옮겨 적는 시간
+}
+
+export const CHEAT = {
+  peekTime: 1.35, // 옆자리 1문항 베끼는 시간
+  sheetTime: 0.85,
+  sheetAnswers: 8,
+  palmTime: 1.5,
+  palmAnswers: 4,
+}
+
+// 학생이 할 수 있는 동작. AI와 인간이 완전히 같은 동작 세트를 쓴다.
+export const HOLD_POSES = ['lookL', 'lookR', 'lap', 'palm']
+export const EMOTES = ['stretch', 'scratch', 'yawn', 'chin', 'lookUp']
+export const SUS_POSES = new Set(['lookL', 'lookR', 'lap', 'palm'])
+
+export const POSE_LABEL = {
+  write: '필기',
+  lookL: '옆 보기',
+  lookR: '옆 보기',
+  lap: '무릎 보기',
+  palm: '손 보기',
+  stretch: '기지개',
+  scratch: '머리 긁기',
+  yawn: '하품',
+  chin: '턱 괴기',
+  lookUp: '시계 보기',
+}
+
+export function seatLabel(i) {
+  return `${i + 1}번`
+}
