@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import GameView from '../scene/GameView.jsx'
-import { TopBar, StudentHud, TeacherHud, SpectatorHud, Countdown, Feed, BigStamp, AlertCard } from './Hud.jsx'
+import { TopBar, StudentHud, TeacherHud, SpectatorHud, Countdown, Feed, BigStamp } from './Hud.jsx'
 import Result from './Result.jsx'
 import { useSlowView, useStudentControls } from './hooks.js'
 import { sfx, setMuted, isMuted } from './sfx.js'
@@ -74,16 +74,10 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
             good ? sfx.win() : sfx.lose()
           }, 700)
           break
-        case 'alert':
-          sfx.alertCard()
-          push('warn', role === 'teacher' ? '📢 재난 문자 발송 — 소리가 커지는 쪽으로 가 봐라' : '📢 감독관이 재난 문자를 보냈다')
-          break
+        // 재난 문자: 화면에는 아무것도 띄우지 않는다. 숨긴 폰 소리만 (아래 효과)
         case 'phoneOff':
-          push('info', '🔕 폰을 껐다')
-          break
         case 'phoneMode':
           sfx.click()
-          push('info', e.mode === 'vibe' ? '📳 폰을 진동으로 바꿨다' : '🔔 폰을 소리로 바꿨다')
           break
         case 'copied':
           sfx.copy()
@@ -95,7 +89,7 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
     })
   }, [session, role])
 
-  // 숨긴 폰 소리: 서버가 알려주는 '내 위치에서 들리는 크기'대로 계속 바뀐다 (위치는 모름)
+  // 숨긴 폰 소리: 서버가 알려주는 '내 위치에서 들리는 크기'대로 계속 바뀐다 (위치도 화면 표시도 없음)
   useEffect(() => {
     let cur = null // { id, phones: [handle] }
     const stop = () => {
@@ -167,8 +161,6 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
       {!ended && role === 'student' && <StudentHud view={view} controls={controls} />}
       {!ended && role === 'teacher' && <TeacherHud view={view} local={teacherLocal} onAlert={() => session.teacher({ alert: true })} />}
       {!ended && role === 'spectator' && <SpectatorHud />}
-      {!ended && view?.alert && <div className="alert-flash" key={view.alert.id} />}
-      {!ended && <AlertCard view={view} role={role} />}
       <Feed items={feed} />
       <BigStamp stamp={stamp} />
       <Countdown view={view} />

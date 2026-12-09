@@ -124,11 +124,6 @@ export const sfx = {
   click() {
     tone(660, 0.05, { vol: 0.08 })
   },
-  // 재난 문자 카드가 뜰 때 (화면 알림)
-  alertCard() {
-    tone(1568, 0.12, { vol: 0.06 })
-    tone(2093, 0.18, { vol: 0.06, at: 0.1 })
-  },
   // 숨겨 둔 폰 하나: 울리는 동안 크기를 계속 바꿀 수 있다 (가까울수록 크게)
   phone(mode, dur) {
     const c = ac()

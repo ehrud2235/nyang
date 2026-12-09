@@ -1,5 +1,5 @@
 // 게임 규칙 엔진. 서버(온라인)와 브라우저(혼자 하기)가 같은 코드를 돌린다.
-import { SEATS, COLS, EXAM, CHEAT, TEACHER, PHONE, ALERT, ALERT_MSGS, HOLD_POSES, EMOTES, SUS_POSES, seatPos, seatLabel } from './constants.js'
+import { SEATS, COLS, EXAM, CHEAT, TEACHER, PHONE, ALERT, HOLD_POSES, EMOTES, SUS_POSES, seatPos, seatLabel } from './constants.js'
 import { shuffle, inCone, dist, clamp, moveCircle, turnToward, wrapAngle, rand, chance } from './geom.js'
 import { aiInit, aiStep, poseDuration } from './ai.js'
 import { botTeacherInit, botTeacherStep } from './botTeacher.js'
@@ -88,7 +88,7 @@ export function createGame(opts = {}) {
       wantAlert: false,
       bot: tk.kind === 'bot' || !tk.kind ? botTeacherInit(difficulty) : null,
     },
-    alert: null, // { id, t, dur, msg, phones: [{ seat, mode, off }] } — 폰 위치는 서버 안에만
+    alert: null, // { id, t, dur, phones: [{ seat, mode, off }] } — 폰 위치는 서버 안에만
     alertSeq: 0,
     events: [],
     eventSeq: 0,
@@ -216,8 +216,8 @@ export function triggerAlert(g) {
       }
     }
   }
-  g.alert = { id: ++g.alertSeq, t: 0, dur: ALERT.dur, msg: Math.floor(Math.random() * ALERT_MSGS.length), phones: shuffle(phones) }
-  pushEvent(g, 'alert', { alertId: g.alert.id, msg: g.alert.msg })
+  g.alert = { id: ++g.alertSeq, t: 0, dur: ALERT.dur, phones: shuffle(phones) }
+  pushEvent(g, 'alert', { alertId: g.alert.id })
   return true
 }
 
@@ -524,7 +524,7 @@ function alertView(g, viewer) {
     x = g.seats[viewer.seat].x
     z = g.seats[viewer.seat].z
   }
-  return { id: A.id, t: r2(A.t), dur: A.dur, msg: A.msg, phones: A.phones.map((p) => ({ mode: p.mode, vol: r2(phoneVolume(g, p, x, z)) })) }
+  return { id: A.id, t: r2(A.t), dur: A.dur, phones: A.phones.map((p) => ({ mode: p.mode, vol: r2(phoneVolume(g, p, x, z)) })) }
 }
 
 // 네트워크로 보낼 숫자는 짧게

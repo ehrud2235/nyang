@@ -1012,89 +1012,10 @@ input {
   opacity: 0.6;
 }
 
-/* ---------- 재난 문자 ---------- */
+/* ---------- 재난 문자 (화면 표시 없음, 스킬 버튼·폰 버튼만) ---------- */
 .feed-item.warn {
   border-color: rgba(255, 154, 60, 0.6);
   color: #ffd2a6;
-}
-.alert-card {
-  position: absolute;
-  top: 78px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(440px, calc(100vw - 32px));
-  background: #f7f4ee;
-  color: #1b1b1f;
-  border-radius: 16px;
-  padding: 12px 14px 10px;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  pointer-events: none;
-  animation: dropin 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
-  z-index: 30;
-}
-@keyframes dropin {
-  from {
-    transform: translate(-50%, -30px);
-    opacity: 0;
-  }
-}
-.ac-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-.ac-badge {
-  background: #d93025;
-  color: #fff;
-  font-weight: 900;
-  font-size: 12px;
-  padding: 3px 9px;
-  border-radius: 6px;
-  letter-spacing: 0.02em;
-}
-.ac-time {
-  font-size: 12px;
-  color: #777;
-}
-.ac-msg {
-  font-size: 14px;
-  line-height: 1.45;
-  font-weight: 600;
-}
-.ac-foot {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #e2ddd3;
-  font-size: 13px;
-  font-weight: 700;
-  color: #b3261e;
-}
-.ac-bar {
-  margin-top: 8px;
-  height: 3px;
-  background: #e2ddd3;
-  border-radius: 2px;
-  overflow: hidden;
-}
-.ac-bar i {
-  display: block;
-  height: 100%;
-  background: #d93025;
-  transition: width 0.1s linear;
-}
-.alert-flash {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  box-shadow: inset 0 0 110px 24px rgba(255, 40, 30, 0.36);
-  animation: alertpulse 0.44s ease-in-out infinite alternate;
-  z-index: 5;
-}
-@keyframes alertpulse {
-  from {
-    opacity: 0.25;
-  }
 }
 .skill-btn {
   margin-top: 12px;
@@ -1145,45 +1066,4 @@ input {
 }
 .key-btn:disabled {
   opacity: 0.7;
-}
-.keys-panel .hint {
-  margin: 8px 0 0;
-  font-size: 11.5px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-.keys-panel .hint b {
-  color: var(--ink);
-}
-
-.ac-meter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #3a3a40;
-}
-.ac-meter .bars {
-  display: flex;
-  gap: 3px;
-  align-items: flex-end;
-}
-.ac-meter .bars i {
-  width: 7px;
-  height: 14px;
-  border-radius: 2px;
-  background: #ddd6ca;
-}
-.ac-meter .bars i:nth-child(n + 4) {
-  height: 16px;
-}
-.ac-meter .bars i:nth-child(n + 7) {
-  height: 18px;
-}
-.ac-meter .bars i.on {
-  background: #d93025;
-}
-.ac-meter .hint {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #888;
 }

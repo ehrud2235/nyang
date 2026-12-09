@@ -1,4 +1,4 @@
-import { EXAM, PHONE, ALERT, ALERT_MSGS, seatLabel } from '../sim/constants.js'
+import { EXAM, PHONE, ALERT, seatLabel } from '../sim/constants.js'
 
 export function fmtTime(s) {
   s = Math.max(0, Math.ceil(s))
@@ -138,10 +138,6 @@ export function StudentHud({ view, controls }) {
             </span>
           </button>
         </div>
-        <p className="hint">
-          감독관이 <b>재난 문자</b>를 보내면 숨긴 폰이 울린다. 감독관이 가까이 올수록 크게 들린다 (진동은 바로 옆에서만). 감독관 남은 문자{' '}
-          <b>{view.teacher.skill.uses}</b>회
-        </p>
         <div className="panel-head small">
           <span>위장 (AI처럼 딴짓)</span>
         </div>
@@ -160,12 +156,12 @@ export function StudentHud({ view, controls }) {
 function SkillButton({ view, onAlert }) {
   const sk = view.teacher.skill
   const active = !!view.alert
-  let sub = '숨겨 둔 폰을 울려라'
+  let sub = '사용 가능'
   if (view.phase !== 'exam') sub = '시험 중에만'
-  else if (active) sub = '울리는 중 — 소리를 따라가라'
+  else if (active) sub = '울리는 중'
   else if (sk.uses <= 0) sub = '다 썼다'
-  else if (sk.lockT > 0) sub = `${Math.ceil(sk.lockT)}초 뒤 사용 가능`
-  else if (sk.cd > 0) sub = `${Math.ceil(sk.cd)}초 뒤 다시 사용 가능`
+  else if (sk.lockT > 0) sub = `${Math.ceil(sk.lockT)}초 뒤`
+  else if (sk.cd > 0) sub = `${Math.ceil(sk.cd)}초 뒤`
   return (
     <button className={`skill-btn ${sk.ready ? 'ready' : ''} ${active ? 'active' : ''}`} disabled={!sk.ready} onClick={onAlert}>
       <kbd>Space</kbd>
@@ -173,47 +169,6 @@ function SkillButton({ view, onAlert }) {
       <span className="sk-uses">{sk.uses}회</span>
       <span className="sk-sub">{sub}</span>
     </button>
-  )
-}
-
-// 재난 문자 카드: 모든 화면에 뜬다
-export function AlertCard({ view, role }) {
-  const a = view?.alert
-  if (!a) return null
-  const left = Math.max(0, 1 - a.t / a.dur)
-  const me = view.me
-  let foot = null
-  if (role === 'teacher' || role === 'spectator') {
-    // 들리는 소리 크기만 (어디서 나는지는 직접 걸어 다니며 찾는다)
-    const level = Math.min(1, a.phones.reduce((v, p) => v + p.vol, 0))
-    const bars = Math.round(level * 10)
-    foot = (
-      <div className="ac-meter">
-        <span>🔊 들리는 소리</span>
-        <span className="bars">
-          {Array.from({ length: 10 }, (_, i) => (
-            <i key={i} className={i < bars ? 'on' : ''} />
-          ))}
-        </span>
-        <span className="hint">가까이 갈수록 커진다</span>
-      </div>
-    )
-  } else if (role === 'student' && me?.alive) {
-    if (me.phoneRinging) foot = me.phoneMode === 'ring' ? '🔔 내 폰이 울린다! 감독관이 가까이 오면 크게 들린다 — Q로 끄기' : '📳 내 폰이 진동한다… 감독관이 바로 옆까지 오면 들린다 — Q로 끄기'
-    else foot = '🔕 내 폰은 조용하다'
-  }
-  return (
-    <div className="alert-card" key={a.id}>
-      <div className="ac-head">
-        <span className="ac-badge">긴급재난문자</span>
-        <span className="ac-time">지금</span>
-      </div>
-      <div className="ac-msg">{ALERT_MSGS[a.msg]}</div>
-      {foot && <div className="ac-foot">{foot}</div>}
-      <div className="ac-bar">
-        <i style={{ width: `${left * 100}%` }} />
-      </div>
-    </div>
   )
 }
 
