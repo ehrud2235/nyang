@@ -13,7 +13,7 @@ const SKINS = ['#f1d3b8', '#e8c4a2', '#f3dcc6', '#dcb38f']
 function poseTargets(pose, t, seed) {
   const P = {
     torsoX: 0.22, torsoY: 0, torsoZ: 0, headX: 0.5, headY: 0, headZ: 0, eyeX: 0, eyeY: 0,
-    lSx: -0.62, lSz: 0.18, lE: -0.95, rSx: -0.72, rSz: -0.16, rE: -0.9, mouth: 0, pen: 1, paper: 0,
+    lSx: -0.62, lSz: 0.18, lE: -0.95, rSx: -0.72, rSz: -0.16, rE: -0.9, mouth: 0, pen: 1, paper: 0, phone: 0,
   }
   const s = Math.sin
   switch (pose) {
@@ -57,6 +57,20 @@ function poseTargets(pose, t, seed) {
       P.rE = -0.7
       P.eyeY = -0.015
       P.paper = 1
+      break
+    case 'phone':
+      // 책상 아래로 폰을 숨겨 들고 내려다본다
+      P.torsoX = 0.06
+      P.headX = 1.12
+      P.lSx = -0.42
+      P.lSz = 0.22
+      P.lE = -1.05
+      P.rSx = -0.42
+      P.rSz = -0.22
+      P.rE = -1.05
+      P.eyeY = -0.016
+      P.pen = 0
+      P.phone = 1
       break
     case 'palm':
       P.torsoX = 0.16
@@ -138,7 +152,7 @@ export default function Student({ seat, x, z, getLive, slow, own, note, reveal, 
   const style = (seat * 11 + 3) % 3
   const R = {
     torso: useRef(), head: useRef(), eyes: useRef(), lS: useRef(), lE: useRef(), rS: useRef(), rE: useRef(),
-    mouth: useRef(), pen: useRef(), paper: useRef(), xeyes: useRef(), root: useRef(),
+    mouth: useRef(), pen: useRef(), paper: useRef(), phone: useRef(), xeyes: useRef(), root: useRef(),
   }
   const J = useRef(null)
   const dim = useRef(0)
@@ -187,6 +201,7 @@ export default function Student({ seat, x, z, getLive, slow, own, note, reveal, 
     R.mouth.current.scale.set(1 + j.mouth * 0.4, 1 + j.mouth * 5, 1)
     R.pen.current.visible = j.pen > 0.5
     R.paper.current.visible = !!(data?.paper || data?.ownPaper) && pose === 'lap'
+    R.phone.current.visible = j.phone > 0.5
     const dead = data && !data.alive
     R.xeyes.current.visible = !!dead
     R.eyes.current.visible = !dead
@@ -302,6 +317,17 @@ export default function Student({ seat, x, z, getLive, slow, own, note, reveal, 
         <planeGeometry args={[0.22, 0.16]} />
         <meshBasicMaterial color="#fffbe8" side={THREE.DoubleSide} />
       </mesh>
+      {/* 숨긴 폰 (화면 불빛) */}
+      <group ref={R.phone} position={[0, 0.6, 0.27]} rotation={[-0.9, 0, 0]} visible={false}>
+        <mesh>
+          <boxGeometry args={[0.075, 0.14, 0.012]} />
+          <meshStandardMaterial color="#1c1c22" />
+        </mesh>
+        <mesh position={[0, 0, 0.007]}>
+          <planeGeometry args={[0.062, 0.12]} />
+          <meshBasicMaterial color="#8fdcff" />
+        </mesh>
+      </group>
       <Desk seat={seat} showLabel={showLabel} />
       <Chair />
       <Markers own={own} note={note} reveal={reveal} data={slow} />

@@ -48,12 +48,39 @@ export const CHEAT = {
   sheetAnswers: 8,
   palmTime: 1.5,
   palmAnswers: 4,
+  phoneTime: 1.1, // 숨겨 온 폰으로 검색 (개수 제한 없음)
 }
 
-// 학생이 할 수 있는 동작. AI와 인간이 완전히 같은 동작 세트를 쓴다.
-export const HOLD_POSES = ['lookL', 'lookR', 'lap', 'palm']
+// 인간 학생은 전부 치팅용 폰을 몰래 갖고 있다 (AI는 폰이 없다)
+export const PHONE = {
+  toggleTime: 1.5, // 소리 ↔ 진동 전환: 그동안 폰을 꺼내 보는 자세가 된다
+}
+
+// 감독관 스킬: 기습 재난 문자 → 숨겨 둔 폰이 울린다
+export const ALERT = {
+  uses: 2, // 시험당 사용 횟수
+  cooldown: 30, // 문자가 끝난 뒤 다음 사용까지
+  firstAt: 10, // 시험 시작 후 이 시간이 지나야 사용 가능
+  dur: 3.6, // 울리는 시간
+  ringJitter: 0.45, // 소리 모드: 거의 그 자리에서 울린다
+  vibeJitter: 2.1, // 진동 모드: 대략 이 근처 어딘가
+  vibeNear: 3.6, // 감독관이 이만큼 가까우면 진동도 정확히 들린다
+  startle: 3.0, // 울리는 폰 근처의 AI는 놀라서 고개를 들기도 한다
+}
+
+export const ALERT_MSGS = [
+  '[튜링시청] 오늘 15시 호우경보 발령. 하천변·지하차도 이용을 자제하시기 바랍니다.',
+  '[튜링기상대] 튜링시 북서쪽 12km 지역 규모 3.1 지진 발생. 여진에 유의하시기 바랍니다.',
+  '[튜링시청] 폭염경보 발령. 야외활동을 자제하고 물을 자주 드시기 바랍니다.',
+  '[튜링시청] 강풍경보 발령. 간판·공사장 낙하물에 주의하시기 바랍니다.',
+  '[튜링시청] 미세먼지 경보 발령. 외출 시 마스크를 꼭 착용하시기 바랍니다.',
+]
+
+// 학생 동작. 치팅 동작(HOLD_POSES)은 인간만 한다 — AI는 절대 치팅하지 않는다.
+// 딴짓(EMOTES)은 AI와 인간이 똑같이 한다.
+export const HOLD_POSES = ['lookL', 'lookR', 'lap', 'palm', 'phone']
 export const EMOTES = ['stretch', 'scratch', 'yawn', 'chin', 'lookUp']
-export const SUS_POSES = new Set(['lookL', 'lookR', 'lap', 'palm'])
+export const SUS_POSES = new Set(HOLD_POSES)
 
 export const POSE_LABEL = {
   write: '필기',
@@ -61,6 +88,7 @@ export const POSE_LABEL = {
   lookR: '옆 보기',
   lap: '무릎 보기',
   palm: '손 보기',
+  phone: '폰 보기',
   stretch: '기지개',
   scratch: '머리 긁기',
   yawn: '하품',

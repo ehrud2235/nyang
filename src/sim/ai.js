@@ -1,6 +1,6 @@
-// AI 학생: 진짜로 시험을 푸는 학생들. 가끔 딴짓을 한다.
-// 인간 플레이어와 똑같은 동작만 쓴다 — 동작의 '종류'로는 구분할 수 없다.
-import { EXAM, COLS } from './constants.js'
+// AI 학생: 진짜로 시험을 푸는 학생들. 절대 치팅하지 않고, 필기하다가 가끔 딴짓만 한다.
+// 딴짓은 인간도 똑같이 할 수 있다 — 인간은 이 리듬을 흉내 내면서 몰래 치팅해야 한다.
+import { EXAM } from './constants.js'
 import { rand, chance, weighted, inCone, dist } from './geom.js'
 
 // 동작별 지속시간 분포. 인간이 이모트(1~5)를 쓸 때도 같은 분포를 쓴다.
@@ -15,6 +15,8 @@ export function poseDuration(pose, scale = 1) {
       return rand(0.7, 2.6) * scale
     case 'palm':
       return rand(1.0, 3.4) * scale
+    case 'phone':
+      return rand(1.0, 3.0) * scale
     case 'stretch':
       return rand(1.6, 2.6)
     case 'scratch':
@@ -32,10 +34,8 @@ export function poseDuration(pose, scale = 1) {
 
 export function aiInit() {
   const fidget = rand(0.6, 1.7) // 딴짓 빈도
-  const curious = rand(0.4, 1.9) // 옆을 자주 보는 성향
   return {
     fidget,
-    curious,
     scale: rand(0.85, 1.2),
     skill: rand(0.78, 1.0),
     wasSeen: false,
@@ -43,17 +43,12 @@ export function aiInit() {
   }
 }
 
-export function aiPickNext(s, edgeL, edgeR) {
+export function aiPickNext(s) {
   const a = s.ai
   if (s.pose !== 'write' && chance(0.74)) return 'write'
   const f = a.fidget
-  const c = a.curious
   const opts = [
     ['write', 4],
-    ['lookL', edgeL ? 1.2 * c : 7 * c],
-    ['lookR', edgeR ? 1.2 * c : 7 * c],
-    ['lap', 4.5 * f],
-    ['palm', 5 * f],
     ['chin', 6 * f],
     ['scratch', 4 * f],
     ['stretch', 2.6 * f],
@@ -71,6 +66,14 @@ export function aiAnswerRate(s) {
 
 export function aiStep(g, s, dt, setPose) {
   const a = s.ai
+  // 근처에서 폰이 울리면 놀라서 고개를 든다
+  if (s.rx) {
+    s.rx.delay -= dt
+    if (s.rx.delay <= 0) {
+      setPose(s, s.rx.pose, poseDuration(s.rx.pose))
+      s.rx = null
+    }
+  }
   if (s.pose === 'write' && s.answered < EXAM.questions) {
     s.answerAcc += dt * aiAnswerRate(s)
     while (s.answerAcc >= 1 && s.answered < EXAM.questions) {
@@ -92,7 +95,7 @@ export function aiStep(g, s, dt, setPose) {
     }
   }
   if (s.poseT >= s.poseDur) {
-    const next = aiPickNext(s, s.col === 0, s.col === COLS - 1)
+    const next = aiPickNext(s)
     setPose(s, next, poseDuration(next, a.scale))
   }
 }

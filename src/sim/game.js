@@ -1,6 +1,6 @@
 // 게임 규칙 엔진. 서버(온라인)와 브라우저(혼자 하기)가 같은 코드를 돌린다.
-import { SEATS, COLS, EXAM, CHEAT, TEACHER, HOLD_POSES, EMOTES, SUS_POSES, seatPos, seatLabel } from './constants.js'
-import { shuffle, inCone, dist, clamp, moveCircle, turnToward, wrapAngle } from './geom.js'
+import { SEATS, COLS, EXAM, CHEAT, TEACHER, PHONE, ALERT, ALERT_MSGS, HALL, HOLD_POSES, EMOTES, SUS_POSES, seatPos, seatLabel } from './constants.js'
+import { shuffle, inCone, dist, clamp, moveCircle, turnToward, wrapAngle, rand, chance } from './geom.js'
 import { aiInit, aiStep, poseDuration } from './ai.js'
 import { botTeacherInit, botTeacherStep } from './botTeacher.js'
 import { botCheaterInit, botCheaterStep } from './botCheater.js'
@@ -44,6 +44,9 @@ export function createGame(opts = {}) {
       emote: null,
       emoteT: 0,
       paper: false,
+      phoneMode: 'ring', // 'ring' 소리 | 'vibe' 진동
+      toggleT: 0, // >0 이면 폰 모드 바꾸는 중
+      rx: null, // AI: 예약된 반응 (근처에서 폰이 울릴 때)
       outcome: null,
       bot: null,
       look: 0, // 1 = 지금 선생님 시야 안
@@ -79,8 +82,12 @@ export function createGame(opts = {}) {
       accuse: null, // { seat, t }
       catches: 0,
       walking: 0,
+      skill: { uses: ALERT.uses, cd: 0 }, // 기습 재난 문자
+      wantAlert: false,
       bot: tk.kind === 'bot' || !tk.kind ? botTeacherInit(difficulty) : null,
     },
+    alert: null, // { id, t, dur, msg, pings: [{ x, z, mode, r }] }
+    alertSeq: 0,
     events: [],
     eventSeq: 0,
     result: null,
@@ -138,6 +145,14 @@ export function applyStudentInput(g, seatIdx, input) {
     s.emote = input.emote
     s.emoteT = poseDuration(input.emote, 1)
   }
+  if (input.toggle === true) startPhoneToggle(g, s)
+}
+
+// 폰을 소리 ↔ 진동으로: 잠깐 폰을 꺼내 봐야 한다 (그 모습을 들키면 끝)
+export function startPhoneToggle(g, s) {
+  if (g.phase !== 'exam' || !s.alive || s.toggleT > 0) return
+  s.toggleT = PHONE.toggleTime
+  s.emote = null
 }
 
 // 플레이어 선생님은 위치/시선을 직접 보낸다 (서버는 속도·충돌만 검증)
@@ -163,6 +178,49 @@ export function applyTeacherInput(g, input, dtSince = 0.1) {
     T.angle = turnToward(T.angle, wrapAngle(input.angle), maxTurn)
   }
   if ('accuse' in input) setAccuse(g, input.accuse)
+  if (input.alert === true) triggerAlert(g)
+}
+
+// ---------- 감독관 스킬: 기습 재난 문자 ----------
+
+export function alertReady(g) {
+  const T = g.teacher
+  return g.phase === 'exam' && T.alive && !g.alert && T.skill.uses > 0 && T.skill.cd <= 0 && g.duration - g.timeLeft >= ALERT.firstAt
+}
+
+// 모든 폰에 재난 문자가 온다. AI는 폰이 없으니 조용하고, 숨겨 둔 폰만 울린다.
+export function triggerAlert(g) {
+  if (!alertReady(g)) return false
+  const T = g.teacher
+  T.skill.uses--
+  T.skill.cd = ALERT.cooldown
+  const pings = []
+  for (const s of g.seats) {
+    if (!s.human || !s.alive) continue
+    const ring = s.phoneMode === 'ring'
+    const near = dist(T.x, T.z, s.x, s.z) <= ALERT.vibeNear
+    // 소리는 거의 그 자리, 진동은 대충 이 근처 (가까이 있으면 진동도 정확히)
+    const j = ring ? ALERT.ringJitter : near ? 0.5 : ALERT.vibeJitter
+    const a = Math.random() * Math.PI * 2
+    const r = Math.sqrt(Math.random()) * j
+    pings.push({
+      x: r3(clamp(s.x + Math.sin(a) * r, HALL.minX + 0.5, HALL.maxX - 0.5)),
+      z: r3(clamp(s.z - 0.25 + Math.cos(a) * r, HALL.minZ + 0.5, HALL.maxZ - 0.5)),
+      mode: s.phoneMode,
+      r: r2(j + 0.55), // 표시할 '이 근처' 반경
+    })
+    if (s.ownerId != null) pushEvent(g, 'myPhone', { seat: s.seat, mode: s.phoneMode, private: true })
+    // 울리는 폰 근처의 AI는 놀라서 고개를 들기도 한다
+    if (ring) {
+      for (const o of g.seats) {
+        if (o.human || !o.alive || o.rx) continue
+        if (dist(o.x, o.z, s.x, s.z) <= ALERT.startle && chance(0.45)) o.rx = { pose: 'lookUp', delay: rand(0.2, 0.8) }
+      }
+    }
+  }
+  g.alert = { id: ++g.alertSeq, t: 0, dur: ALERT.dur, msg: Math.floor(Math.random() * ALERT_MSGS.length), pings: shuffle(pings) }
+  pushEvent(g, 'alert', { alertId: g.alert.id, msg: g.alert.msg, pings: g.alert.pings })
+  return true
 }
 
 export function setAccuse(g, seat) {
@@ -200,7 +258,15 @@ export function stepGame(g, dt) {
   }
 
   g.timeLeft = Math.max(0, g.timeLeft - dt)
+  if (g.alert) {
+    g.alert.t += dt
+    if (g.alert.t >= g.alert.dur) g.alert = null
+  } else if (T.skill.cd > 0) T.skill.cd = Math.max(0, T.skill.cd - dt)
   if (T.alive && T.bot) botTeacherStep(g, dt)
+  if (T.wantAlert) {
+    T.wantAlert = false
+    triggerAlert(g)
+  }
 
   for (const s of g.seats) {
     if (!s.alive) {
@@ -234,7 +300,17 @@ function humanStep(g, s, dt) {
     s.emoteT -= dt
     if (s.emoteT <= 0) s.emote = null
   }
-  const want = s.hold || s.emote || 'write'
+  let toggling = false
+  if (s.toggleT > 0) {
+    s.toggleT -= dt
+    toggling = true
+    if (s.toggleT <= 0) {
+      s.toggleT = 0
+      s.phoneMode = s.phoneMode === 'ring' ? 'vibe' : 'ring'
+      if (s.ownerId != null) pushEvent(g, 'phoneMode', { seat: s.seat, mode: s.phoneMode, private: true })
+    }
+  }
+  const want = toggling ? 'phone' : s.hold || s.emote || 'write'
   if (want !== s.pose) setPose(s, want)
 
   const room = EXAM.questions - s.answered - s.memory
@@ -267,6 +343,9 @@ function humanStep(g, s, dt) {
     case 'palm':
       if (s.palmLeft > 0 && cap > 0 && gain(g, s, dt, CHEAT.palmTime)) s.palmLeft--
       break
+    case 'phone':
+      if (!toggling && cap > 0) gain(g, s, dt, CHEAT.phoneTime)
+      break
   }
 }
 
@@ -291,6 +370,7 @@ function resolveAccuse(g, seat) {
     s.outcome = 'caught'
     s.hold = null
     s.emote = null
+    s.toggleT = 0
     setPose(s, 'dead')
     T.catches++
     pushEvent(g, 'caught', { seat, name: s.name, left: humansAlive(g) })
@@ -307,6 +387,7 @@ function finish(g, reason) {
   if (g.phase === 'ended') return
   g.phase = 'ended'
   g.teacher.accuse = null
+  g.alert = null
   const humans = []
   for (const s of g.seats) {
     if (!s.human) continue
@@ -382,7 +463,14 @@ export function viewFor(g, viewer) {
       accuse: T.accuse ? { seat: T.accuse.seat, p: clamp(T.accuse.t / TEACHER.accuseHold, 0, 1) } : null,
       kind: T.kind,
       name: T.name,
+      skill: {
+        uses: T.skill.uses,
+        cd: r2(T.skill.cd),
+        ready: alertReady(g),
+        lockT: r2(Math.max(0, ALERT.firstAt - (g.duration - g.timeLeft))),
+      },
     },
+    alert: g.alert ? { id: g.alert.id, t: r2(g.alert.t), dur: g.alert.dur, msg: g.alert.msg, pings: g.alert.pings } : null,
     students,
     humansLeft: humansAlive(g),
     humansTotal: g.seats.filter((s) => s.human).length,
@@ -403,6 +491,8 @@ export function viewFor(g, viewer) {
       writeAcc: r2(s.writeAcc),
       sheetLeft: s.sheetLeft,
       palmLeft: s.palmLeft,
+      phoneMode: s.phoneMode,
+      toggleT: r2(s.toggleT),
       pose: s.pose,
       hold: s.hold,
       canL: canCopyFrom(s, nl),

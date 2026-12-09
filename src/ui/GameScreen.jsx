@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import GameView from '../scene/GameView.jsx'
-import { TopBar, StudentHud, TeacherHud, SpectatorHud, Countdown, Feed, BigStamp } from './Hud.jsx'
+import { TopBar, StudentHud, TeacherHud, SpectatorHud, Countdown, Feed, BigStamp, AlertCard } from './Hud.jsx'
 import Result from './Result.jsx'
 import { useSlowView, useStudentControls } from './hooks.js'
 import { sfx, setMuted, isMuted } from './sfx.js'
-import { seatLabel } from '../sim/constants.js'
+import { seatLabel, seatPos } from '../sim/constants.js'
 
 export default function GameScreen({ session, onExit, onAgain, againLabel, menuLabel, myId, latency, banner }) {
   const view = useSlowView(session, 10)
@@ -33,6 +33,18 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
       return out
     })
   }, [])
+
+  // 소리를 듣는 위치: 감독관은 자기 위치, 학생은 자기 자리
+  const listenerPos = useCallback(() => {
+    if (role === 'teacher') {
+      const L = teacherLocal.current
+      if (L.ready) return L
+      const v = session.getView()
+      return v ? v.teacher : { x: 0, z: 0 }
+    }
+    if (role === 'student' && session.seat != null) return seatPos(session.seat)
+    return { x: 0, z: -2 }
+  }, [role, session])
 
   // 이벤트 → 알림/효과음
   useEffect(() => {
@@ -74,6 +86,25 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
             good ? sfx.win() : sfx.lose()
           }, 700)
           break
+        case 'alert': {
+          sfx.alertCard()
+          // 숨겨 둔 폰들이 울린다: 내 위치 기준으로 좌우·거리감
+          const L = listenerPos()
+          for (const p of e.pings || []) {
+            const d = Math.hypot(p.x - L.x, p.z - L.z)
+            const pan = Math.max(-1, Math.min(1, -(p.x - L.x) / 7))
+            if (p.mode === 'ring') sfx.ring({ pan, vol: 0.22 * Math.max(0.4, Math.min(1, 1 - d / 20)) })
+            else if (d < 7) sfx.vibe({ pan, vol: 0.45 * (1 - d / 7) })
+          }
+          const rings = (e.pings || []).filter((p) => p.mode === 'ring').length
+          const vibes = (e.pings || []).length - rings
+          push('warn', `📢 감독관이 재난 문자를 보냈다 — 따르릉 ${rings} · 드르륵 ${vibes}`)
+          break
+        }
+        case 'phoneMode':
+          sfx.click()
+          push('info', e.mode === 'vibe' ? '📳 폰을 진동으로 바꿨다' : '🔔 폰을 소리로 바꿨다')
+          break
         case 'copied':
           sfx.copy()
           break
@@ -82,7 +113,7 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
           break
       }
     })
-  }, [session, role])
+  }, [session, role, listenerPos])
 
   // 마지막 10초 째깍
   const lastTick = useRef(null)
@@ -131,8 +162,10 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
         }}
       />
       {!ended && role === 'student' && <StudentHud view={view} controls={controls} />}
-      {!ended && role === 'teacher' && <TeacherHud view={view} local={teacherLocal} />}
+      {!ended && role === 'teacher' && <TeacherHud view={view} local={teacherLocal} onAlert={() => session.teacher({ alert: true })} />}
       {!ended && role === 'spectator' && <SpectatorHud />}
+      {!ended && view?.alert && <div className="alert-flash" key={view.alert.id} />}
+      {!ended && <AlertCard view={view} role={role} />}
       <Feed items={feed} />
       <BigStamp stamp={stamp} />
       <Countdown view={view} />

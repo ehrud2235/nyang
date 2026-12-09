@@ -1,4 +1,4 @@
-import { EXAM, seatLabel } from '../sim/constants.js'
+import { EXAM, PHONE, ALERT_MSGS, seatLabel } from '../sim/constants.js'
 
 export function fmtTime(s) {
   s = Math.max(0, Math.ceil(s))
@@ -39,7 +39,7 @@ export function TopBar({ view, role, onExit, muted, onMute, latency }) {
   )
 }
 
-const CHEAT_LABEL = { lookL: '옆자리 훔쳐보는 중', lookR: '옆자리 훔쳐보는 중', lap: '커닝페이퍼 보는 중', palm: '손바닥 보는 중' }
+const CHEAT_LABEL = { lookL: '옆자리 훔쳐보는 중', lookR: '옆자리 훔쳐보는 중', lap: '커닝페이퍼 보는 중', palm: '손바닥 보는 중', phone: '폰으로 검색 중' }
 
 export function StudentHud({ view, controls }) {
   const me = view?.me
@@ -53,10 +53,17 @@ export function StudentHud({ view, controls }) {
   const cheating = me.hold && CHEAT_LABEL[me.hold]
   let prog = null
   if (me.alive && view.phase === 'exam') {
-    if (cheating) {
+    if (me.toggleT > 0) {
+      const next = me.phoneMode === 'ring' ? '진동' : '소리'
+      prog = { label: `폰을 ${next}으로 바꾸는 중 — 지금 보이면 끝`, p: 1 - me.toggleT / PHONE.toggleTime, kind: 'cheat' }
+    } else if (cheating) {
       const ok =
         me.memory < me.memoryMax &&
-        ((me.hold === 'lookL' && me.canL) || (me.hold === 'lookR' && me.canR) || (me.hold === 'lap' && me.sheetLeft > 0) || (me.hold === 'palm' && me.palmLeft > 0))
+        ((me.hold === 'lookL' && me.canL) ||
+          (me.hold === 'lookR' && me.canR) ||
+          (me.hold === 'lap' && me.sheetLeft > 0) ||
+          (me.hold === 'palm' && me.palmLeft > 0) ||
+          me.hold === 'phone')
       prog = { label: ok ? cheating : me.memory >= me.memoryMax ? '머리가 꽉 찼다 — 필기로 옮겨 적자' : '여기선 베낄 게 없다', p: ok ? me.cheatAcc : 0, kind: ok ? 'cheat' : 'none' }
     } else if (me.memory > 0 && me.pose === 'write') prog = { label: '외운 답 옮겨 적는 중', p: me.writeAcc, kind: 'write' }
   }
@@ -120,7 +127,17 @@ export function StudentHud({ view, controls }) {
           {btn('lookR', 'D', '오른쪽 훔쳐보기 ▶', me.hasR ? (me.canR ? '베낄 답 있음' : '더 앞선 답 없음') : '벽뿐', me.canR)}
           {btn('lap', 'S', '커닝페이퍼', `남은 답 ${me.sheetLeft} · 가까이선 들킴`, me.sheetLeft > 0)}
           {btn('palm', 'W', '손바닥', `남은 답 ${me.palmLeft} · 느림`, me.palmLeft > 0)}
+          {btn('phone', 'E', '숨긴 폰 검색', '제한 없음 · 보통 속도', true)}
+          <button className={`key-btn phone-mode ${me.phoneMode}`} onClick={() => controls.current?.toggle()} disabled={me.toggleT > 0}>
+            <kbd>Q</kbd>
+            <span className="kb-label">{me.phoneMode === 'ring' ? '🔔 폰: 소리' : '📳 폰: 진동'}</span>
+            <span className="kb-sub">{me.toggleT > 0 ? '바꾸는 중…' : me.phoneMode === 'ring' ? '진동으로 바꾸기 (1.5초)' : '소리로 바꾸기 (1.5초)'}</span>
+          </button>
         </div>
+        <p className="hint">
+          감독관이 <b>재난 문자</b>를 보내면 숨긴 폰이 울린다. 소리 = 자리가 들킴, 진동 = 대충 근처만 (감독관이 가까우면 들킴). 감독관 남은 문자{' '}
+          <b>{view.teacher.skill.uses}</b>회
+        </p>
         <div className="panel-head small">
           <span>위장 (AI처럼 딴짓)</span>
         </div>
@@ -136,7 +153,62 @@ export function StudentHud({ view, controls }) {
   )
 }
 
-export function TeacherHud({ view, local }) {
+function SkillButton({ view, onAlert }) {
+  const sk = view.teacher.skill
+  const active = !!view.alert
+  let sub = '숨겨 둔 폰을 울려라'
+  if (view.phase !== 'exam') sub = '시험 중에만'
+  else if (active) sub = '울리는 중 — 소리 난 곳을 봐라'
+  else if (sk.uses <= 0) sub = '다 썼다'
+  else if (sk.lockT > 0) sub = `${Math.ceil(sk.lockT)}초 뒤 사용 가능`
+  else if (sk.cd > 0) sub = `${Math.ceil(sk.cd)}초 뒤 다시 사용 가능`
+  return (
+    <button className={`skill-btn ${sk.ready ? 'ready' : ''} ${active ? 'active' : ''}`} disabled={!sk.ready} onClick={onAlert}>
+      <kbd>Space</kbd>
+      <span className="sk-main">📢 기습 재난 문자</span>
+      <span className="sk-uses">{sk.uses}회</span>
+      <span className="sk-sub">{sub}</span>
+    </button>
+  )
+}
+
+// 재난 문자 카드: 모든 화면에 뜬다
+export function AlertCard({ view, role }) {
+  const a = view?.alert
+  if (!a) return null
+  const left = Math.max(0, 1 - a.t / a.dur)
+  const me = view.me
+  let foot = null
+  if (role === 'teacher') {
+    const rings = a.pings.filter((p) => p.mode === 'ring').length
+    const vibes = a.pings.length - rings
+    foot =
+      a.pings.length === 0 ? (
+        '…아무 폰도 울리지 않았다'
+      ) : (
+        <>
+          따르릉 <b>{rings}</b> · 드르륵 <b>{vibes}</b> — 따르릉은 그 자리, 드르륵은 그 근처 어딘가
+        </>
+      )
+  } else if (role === 'student' && me) {
+    foot = me.alive ? (me.phoneMode === 'ring' ? '🔔 내 폰이 크게 울린다! 감독관이 자리를 알아챘다' : '📳 내 폰이 드르륵 떨린다… 근처까지만 들켰다') : null
+  }
+  return (
+    <div className="alert-card" key={a.id}>
+      <div className="ac-head">
+        <span className="ac-badge">긴급재난문자</span>
+        <span className="ac-time">지금</span>
+      </div>
+      <div className="ac-msg">{ALERT_MSGS[a.msg]}</div>
+      {foot && <div className="ac-foot">{foot}</div>}
+      <div className="ac-bar">
+        <i style={{ width: `${left * 100}%` }} />
+      </div>
+    </div>
+  )
+}
+
+export function TeacherHud({ view, local, onAlert }) {
   if (!view) return null
   const L = local.current
   let hoverMsg = '학생에게 마우스를 올려 보세요'
@@ -165,8 +237,12 @@ export function TeacherHud({ view, local }) {
           <li>
             <b>우클릭</b> = 메모 표시 (? → ! → 지우기)
           </li>
+          <li>
+            AI는 <b>절대 치팅하지 않는다</b> — 치팅하는 모습을 봤다면 인간
+          </li>
           <li className="warn">AI 학생을 잡으면 당신이 죽는다</li>
         </ul>
+        <SkillButton view={view} onAlert={onAlert} />
       </div>
       <div className={`hover-tip ${L.hover != null ? (L.canAccuse ? 'ok' : 'far') : ''}`}>{hoverMsg}</div>
     </>

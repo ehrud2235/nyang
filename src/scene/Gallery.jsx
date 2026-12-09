@@ -2,7 +2,7 @@
 import { Canvas } from '@react-three/fiber'
 import Student from './Student.jsx'
 
-const POSES = ['write', 'lookL', 'lookR', 'lap', 'palm', 'chin', 'scratch', 'stretch', 'yawn', 'lookUp', 'dead']
+const POSES = ['write', 'lookL', 'lookR', 'lap', 'palm', 'phone', 'chin', 'scratch', 'stretch', 'yawn', 'lookUp', 'dead']
 
 export default function Gallery() {
   return (

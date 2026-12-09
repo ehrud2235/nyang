@@ -20,10 +20,11 @@ const HOLD_KEYS = {
   ArrowDown: 'lap',
   KeyW: 'palm',
   ArrowUp: 'palm',
+  KeyE: 'phone',
 }
 const EMOTE_KEYS = { Digit1: 'stretch', Digit2: 'scratch', Digit3: 'yawn', Digit4: 'chin', Digit5: 'lookUp', Numpad1: 'stretch', Numpad2: 'scratch', Numpad3: 'yawn', Numpad4: 'chin', Numpad5: 'lookUp' }
 
-// 학생 조작: 누르고 있는 동안 치팅, 숫자키는 딴짓(위장)
+// 학생 조작: 누르고 있는 동안 치팅, 숫자키는 딴짓(위장), Q는 폰 소리/진동 전환
 export function useStudentControls(session, enabled) {
   const stack = useRef([])
   const api = useRef(null)
@@ -40,7 +41,8 @@ export function useStudentControls(session, enabled) {
       send()
     }
     const emote = (e) => session.student({ emote: e })
-    api.current = { press, release, emote }
+    const toggle = () => session.student({ toggle: true })
+    api.current = { press, release, emote, toggle }
     const down = (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return
       const h = HOLD_KEYS[e.code]
@@ -51,6 +53,7 @@ export function useStudentControls(session, enabled) {
       }
       const em = EMOTE_KEYS[e.code]
       if (em && !e.repeat) emote(em)
+      if (e.code === 'KeyQ' && !e.repeat) toggle()
     }
     const up = (e) => {
       const h = HOLD_KEYS[e.code]

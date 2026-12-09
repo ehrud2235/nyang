@@ -14,7 +14,7 @@ const check = (label, ok, extra = '') => {
 function client(name, token = null) {
   return new Promise((res, rej) => {
     const ws = new WebSocket(URL)
-    const c = { ws, name, last: {}, snaps: 0, closed: false, all: [] }
+    const c = { ws, name, last: {}, snaps: 0, closed: false, all: [], evs: [] }
     c.send = (m) => ws.readyState === 1 && ws.send(JSON.stringify(m))
     c.until = async (type, pred = () => true, ms = 3000) => {
       const t0 = Date.now()
@@ -28,8 +28,10 @@ function client(name, token = null) {
     ws.on('message', (d) => {
       const m = JSON.parse(d)
       c.last[m.type] = m
-      if (m.type === 'snap') c.snaps++
-      else c.all.push(m)
+      if (m.type === 'snap') {
+        c.snaps++
+        for (const e of m.events || []) c.evs.push(e)
+      } else c.all.push(m)
     })
     ws.on('close', () => (c.closed = true))
     ws.on('error', rej)
@@ -92,6 +94,30 @@ check('학생이 감독관 조종 불가', A.last.snap.view.teacher.accuse === n
 const s0 = A.snaps
 await wait(1000)
 check('스냅샷 약 20Hz', A.snaps - s0 >= 15, `${A.snaps - s0}/s`)
+
+// 기습 재난 문자
+B.send({ type: 'input', student: { toggle: true } })
+A.send({ type: 'input', teacher: { alert: true } })
+await wait(1800)
+check('시험 초반 10초는 재난 문자 잠금', !A.last.snap.view.alert && A.last.snap.view.teacher.skill.uses === 2)
+check('학생이 폰을 진동으로 전환', B.last.snap.view.me.phoneMode === 'vibe')
+const elapsed = () => A.last.snap.view.duration - A.last.snap.view.timeLeft
+while (elapsed() < 10.3) await wait(100)
+B.send({ type: 'input', teacher: { alert: true } })
+await wait(200)
+check('학생은 재난 문자를 못 보냄', !A.last.snap.view.alert)
+A.send({ type: 'input', teacher: { alert: true } })
+await wait(300)
+const al = A.last.snap.view.alert
+check('재난 문자 발송', !!al && A.last.snap.view.teacher.skill.uses === 1)
+check('숨긴 폰 수만큼 울림 (AI는 폰 없음)', al && al.pings.length === A.last.snap.view.humansLeft, `울린 폰 ${al?.pings.length}`)
+check('울린 위치에 자리 번호는 없음', al && al.pings.every((p) => !('seat' in p)))
+check('진동 폰은 진동으로 울림', al && al.pings.some((p) => p.mode === 'vibe'))
+const mine = (c) => c.evs.filter((e) => e.type === 'myPhone')
+check('내 폰이 울렸다는 알림은 본인에게만', mine(B).length === 1 && mine(B)[0].seat === sb.seat && mine(C).length === 1 && mine(A).length === 0)
+A.send({ type: 'input', teacher: { alert: true } })
+await wait(200)
+check('울리는 중엔 다시 못 보냄', A.last.snap.view.teacher.skill.uses === 1)
 
 // 끊겼다가 토큰으로 복귀
 const bSeat = sb.seat
