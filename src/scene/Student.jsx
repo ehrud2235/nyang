@@ -200,7 +200,7 @@ export default function Student({ seat, x, z, getLive, slow, own, note, reveal, 
     R.rE.current.rotation.set(j.rE, 0, 0)
     R.mouth.current.scale.set(1 + j.mouth * 0.4, 1 + j.mouth * 5, 1)
     R.pen.current.visible = j.pen > 0.5
-    R.paper.current.visible = !!(data?.paper || data?.ownPaper) && pose === 'lap'
+    R.paper.current.visible = !!data?.ownPaper && pose === 'lap'
     R.phone.current.visible = j.phone > 0.5
     const dead = data && !data.alive
     R.xeyes.current.visible = !!dead
@@ -312,7 +312,7 @@ export default function Student({ seat, x, z, getLive, slow, own, note, reveal, 
           </group>
         </group>
       </group>
-      {/* 무릎 위 커닝페이퍼 (선생님이 가까이서 보거나, 본인 화면에서만) */}
+      {/* 무릎 위 커닝페이퍼 (본인 화면에서만) */}
       <mesh ref={R.paper} position={[0, 0.56, 0.3]} rotation={[-1.2, 0, 0.15]} visible={false}>
         <planeGeometry args={[0.22, 0.16]} />
         <meshBasicMaterial color="#fffbe8" side={THREE.DoubleSide} />
@@ -437,11 +437,6 @@ function Markers({ own, note, reveal, data }) {
             map={textTex(note, { w: 128, h: 128, font: 'bold 92px sans-serif', color: '#fff', bg: note === '!' ? '#e8453c' : '#e3a21a', radius: 64 })}
             depthTest={false}
           />
-        </sprite>
-      )}
-      {data?.paper && (
-        <sprite position={[0, 1.6, 0]} scale={[0.9, 0.3, 1]}>
-          <spriteMaterial map={textTex('커닝페이퍼!', { w: 256, h: 80, font: 'bold 40px sans-serif', color: '#fff', bg: '#e8453c', radius: 30 })} depthTest={false} />
         </sprite>
       )}
       {deadReason === 'caught' && <Stamp text="적발" color="#d6302a" />}

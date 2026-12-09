@@ -1,9 +1,10 @@
 // 게임 규칙 엔진. 서버(온라인)와 브라우저(혼자 하기)가 같은 코드를 돌린다.
-import { SEATS, COLS, EXAM, CHEAT, TEACHER, PHONE, ALERT, ALERT_MSGS, HALL, HOLD_POSES, EMOTES, SUS_POSES, seatPos, seatLabel } from './constants.js'
+import { SEATS, COLS, EXAM, CHEAT, TEACHER, PHONE, ALERT, ALERT_MSGS, HOLD_POSES, EMOTES, SUS_POSES, seatPos, seatLabel } from './constants.js'
 import { shuffle, inCone, dist, clamp, moveCircle, turnToward, wrapAngle, rand, chance } from './geom.js'
 import { aiInit, aiStep, poseDuration } from './ai.js'
 import { botTeacherInit, botTeacherStep } from './botTeacher.js'
 import { botCheaterInit, botCheaterStep } from './botCheater.js'
+import { phoneVolume } from './alert.js'
 
 /**
  * opts.humans: [{ id, name, kind: 'player' | 'bot' }]  — AI인 척하는 인간 학생들
@@ -45,7 +46,8 @@ export function createGame(opts = {}) {
       emoteT: 0,
       paper: false,
       phoneMode: 'ring', // 'ring' 소리 | 'vibe' 진동
-      toggleT: 0, // >0 이면 폰 모드 바꾸는 중
+      toggleT: 0, // >0 이면 폰을 꺼내 만지는 중
+      toggleAct: null, // 'mode' 소리↔진동 | 'off' 울리는 폰 끄기
       rx: null, // AI: 예약된 반응 (근처에서 폰이 울릴 때)
       outcome: null,
       bot: null,
@@ -86,7 +88,7 @@ export function createGame(opts = {}) {
       wantAlert: false,
       bot: tk.kind === 'bot' || !tk.kind ? botTeacherInit(difficulty) : null,
     },
-    alert: null, // { id, t, dur, msg, pings: [{ x, z, mode, r }] }
+    alert: null, // { id, t, dur, msg, phones: [{ seat, mode, off }] } — 폰 위치는 서버 안에만
     alertSeq: 0,
     events: [],
     eventSeq: 0,
@@ -148,11 +150,17 @@ export function applyStudentInput(g, seatIdx, input) {
   if (input.toggle === true) startPhoneToggle(g, s)
 }
 
-// 폰을 소리 ↔ 진동으로: 잠깐 폰을 꺼내 봐야 한다 (그 모습을 들키면 끝)
+// 폰 만지기: 평소엔 소리↔진동 전환, 재난 문자로 울리는 중이면 끄기. 그동안 폰을 꺼내 봐야 한다 (들키면 끝)
 export function startPhoneToggle(g, s) {
   if (g.phase !== 'exam' || !s.alive || s.toggleT > 0) return
-  s.toggleT = PHONE.toggleTime
+  const off = !!ringingPhone(g, s)
+  s.toggleAct = off ? 'off' : 'mode'
+  s.toggleT = off ? ALERT.silenceTime : PHONE.toggleTime
   s.emote = null
+}
+
+export function ringingPhone(g, s) {
+  return g.alert ? g.alert.phones.find((p) => p.seat === s.seat && !p.off) || null : null
 }
 
 // 플레이어 선생님은 위치/시선을 직접 보낸다 (서버는 속도·충돌만 검증)
@@ -189,37 +197,27 @@ export function alertReady(g) {
 }
 
 // 모든 폰에 재난 문자가 온다. AI는 폰이 없으니 조용하고, 숨겨 둔 폰만 울린다.
+// 어디서 울리는지는 아무에게도 보내지 않는다 — 각자 위치에서 들리는 크기만 보낸다.
 export function triggerAlert(g) {
   if (!alertReady(g)) return false
   const T = g.teacher
   T.skill.uses--
   T.skill.cd = ALERT.cooldown
-  const pings = []
+  const phones = []
   for (const s of g.seats) {
     if (!s.human || !s.alive) continue
-    const ring = s.phoneMode === 'ring'
-    const near = dist(T.x, T.z, s.x, s.z) <= ALERT.vibeNear
-    // 소리는 거의 그 자리, 진동은 대충 이 근처 (가까이 있으면 진동도 정확히)
-    const j = ring ? ALERT.ringJitter : near ? 0.5 : ALERT.vibeJitter
-    const a = Math.random() * Math.PI * 2
-    const r = Math.sqrt(Math.random()) * j
-    pings.push({
-      x: r3(clamp(s.x + Math.sin(a) * r, HALL.minX + 0.5, HALL.maxX - 0.5)),
-      z: r3(clamp(s.z - 0.25 + Math.cos(a) * r, HALL.minZ + 0.5, HALL.maxZ - 0.5)),
-      mode: s.phoneMode,
-      r: r2(j + 0.55), // 표시할 '이 근처' 반경
-    })
+    phones.push({ seat: s.seat, mode: s.phoneMode, off: false })
     if (s.ownerId != null) pushEvent(g, 'myPhone', { seat: s.seat, mode: s.phoneMode, private: true })
-    // 울리는 폰 근처의 AI는 놀라서 고개를 들기도 한다
-    if (ring) {
+    // 바로 옆에서 폰이 크게 울리면 AI도 놀라서 고개를 들기도 한다
+    if (s.phoneMode === 'ring') {
       for (const o of g.seats) {
         if (o.human || !o.alive || o.rx) continue
-        if (dist(o.x, o.z, s.x, s.z) <= ALERT.startle && chance(0.45)) o.rx = { pose: 'lookUp', delay: rand(0.2, 0.8) }
+        if (dist(o.x, o.z, s.x, s.z) <= ALERT.startle && chance(0.3)) o.rx = { pose: 'lookUp', delay: rand(0.2, 0.8) }
       }
     }
   }
-  g.alert = { id: ++g.alertSeq, t: 0, dur: ALERT.dur, msg: Math.floor(Math.random() * ALERT_MSGS.length), pings: shuffle(pings) }
-  pushEvent(g, 'alert', { alertId: g.alert.id, msg: g.alert.msg, pings: g.alert.pings })
+  g.alert = { id: ++g.alertSeq, t: 0, dur: ALERT.dur, msg: Math.floor(Math.random() * ALERT_MSGS.length), phones: shuffle(phones) }
+  pushEvent(g, 'alert', { alertId: g.alert.id, msg: g.alert.msg })
   return true
 }
 
@@ -306,8 +304,16 @@ function humanStep(g, s, dt) {
     toggling = true
     if (s.toggleT <= 0) {
       s.toggleT = 0
-      s.phoneMode = s.phoneMode === 'ring' ? 'vibe' : 'ring'
-      if (s.ownerId != null) pushEvent(g, 'phoneMode', { seat: s.seat, mode: s.phoneMode, private: true })
+      if (s.toggleAct === 'off') {
+        const p = ringingPhone(g, s)
+        if (p) {
+          p.off = true
+          if (s.ownerId != null) pushEvent(g, 'phoneOff', { seat: s.seat, private: true })
+        }
+      } else {
+        s.phoneMode = s.phoneMode === 'ring' ? 'vibe' : 'ring'
+        if (s.ownerId != null) pushEvent(g, 'phoneMode', { seat: s.seat, mode: s.phoneMode, private: true })
+      }
     }
   }
   const want = toggling ? 'phone' : s.hold || s.emote || 'write'
@@ -439,7 +445,6 @@ export function viewFor(g, viewer) {
       poseT: vis ? r2(s.poseT) : 0,
       vis,
     }
-    if (isTeacher && vis && s.alive && s.paper && dist(T.x, T.z, s.x, s.z) <= TEACHER.paperRange) o.paper = true
     if (reveal || s.dead === 'caught' || s.dead === 'failed') {
       o.human = s.human
       if (s.human) o.name = s.name
@@ -470,7 +475,7 @@ export function viewFor(g, viewer) {
         lockT: r2(Math.max(0, ALERT.firstAt - (g.duration - g.timeLeft))),
       },
     },
-    alert: g.alert ? { id: g.alert.id, t: r2(g.alert.t), dur: g.alert.dur, msg: g.alert.msg, pings: g.alert.pings } : null,
+    alert: alertView(g, viewer),
     students,
     humansLeft: humansAlive(g),
     humansTotal: g.seats.filter((s) => s.human).length,
@@ -493,6 +498,8 @@ export function viewFor(g, viewer) {
       palmLeft: s.palmLeft,
       phoneMode: s.phoneMode,
       toggleT: r2(s.toggleT),
+      toggleAct: s.toggleAct,
+      phoneRinging: !!ringingPhone(g, s),
       pose: s.pose,
       hold: s.hold,
       canL: canCopyFrom(s, nl),
@@ -505,6 +512,19 @@ export function viewFor(g, viewer) {
     }
   }
   return v
+}
+
+// 재난 문자: 듣는 사람 위치에서 각 폰이 얼마나 크게 들리는지만 (위치·자리 번호는 보내지 않음)
+function alertView(g, viewer) {
+  const A = g.alert
+  if (!A) return null
+  let x = g.teacher.x
+  let z = g.teacher.z
+  if (viewer.role === 'student' && viewer.seat != null) {
+    x = g.seats[viewer.seat].x
+    z = g.seats[viewer.seat].z
+  }
+  return { id: A.id, t: r2(A.t), dur: A.dur, msg: A.msg, phones: A.phones.map((p) => ({ mode: p.mode, vol: r2(phoneVolume(g, p, x, z)) })) }
 }
 
 // 네트워크로 보낼 숫자는 짧게

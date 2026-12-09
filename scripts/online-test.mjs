@@ -1,6 +1,7 @@
 // 온라인 서버 프로토콜 점검. 서버를 켠 상태에서:
 //   node scripts/online-test.mjs [ws://localhost:8787/ws]
 import WebSocket from 'ws'
+import { seatPos } from '../src/sim/constants.js'
 
 const URL = process.argv[2] || 'ws://localhost:8787/ws'
 const HTTP = URL.replace(/^ws/, 'http').replace(/\/ws$/, '')
@@ -80,6 +81,7 @@ check('학생만 자기 정보(me) 받음', !!B.last.snap.view.me && !tv.me)
 B.send({ type: 'input', student: { hold: 'lap' } })
 await wait(300)
 check('학생 입력 반영', B.last.snap.view.me.pose === 'lap')
+check('감독관에게 커닝페이퍼 같은 표시 정보 없음', A.last.snap.view.students.every((s) => !('paper' in s)))
 B.send({ type: 'input', student: { hold: null } })
 
 const before = A.last.snap.view.teacher
@@ -110,9 +112,35 @@ A.send({ type: 'input', teacher: { alert: true } })
 await wait(300)
 const al = A.last.snap.view.alert
 check('재난 문자 발송', !!al && A.last.snap.view.teacher.skill.uses === 1)
-check('숨긴 폰 수만큼 울림 (AI는 폰 없음)', al && al.pings.length === A.last.snap.view.humansLeft, `울린 폰 ${al?.pings.length}`)
-check('울린 위치에 자리 번호는 없음', al && al.pings.every((p) => !('seat' in p)))
-check('진동 폰은 진동으로 울림', al && al.pings.some((p) => p.mode === 'vibe'))
+check('숨긴 폰 수만큼 울림 (AI는 폰 없음)', al && al.phones.length === A.last.snap.view.humansLeft, `울린 폰 ${al?.phones.length}`)
+check('폰 위치·자리 번호는 안 보냄 (들리는 크기만)', al && al.phones.every((p) => Object.keys(p).sort().join() === 'mode,vol'))
+const alertEv = A.evs.find((e) => e.type === 'alert')
+check('재난 문자 이벤트에도 위치 없음', alertEv && !('pings' in alertEv) && !('phones' in alertEv))
+check('진동 폰은 진동으로 울림', al && al.phones.some((p) => p.mode === 'vibe'))
+check('내 폰은 나한테 크게 들림', Math.max(...B.last.snap.view.alert.phones.map((p) => p.vol)) >= 0.95)
+// B는 울리는 폰을 끈다, A(감독관)는 C 자리 쪽으로 걸어간다 → 소리가 커져야 한다
+B.send({ type: 'input', student: { toggle: true } })
+const loud = () => A.last.snap.view.alert.phones.reduce((v, p) => v + p.vol, 0)
+const cSeat = seatPos((await C.until('start')).seat)
+const loud0 = loud()
+const goTo = async (x, z) => {
+  for (let i = 0; i < 40; i++) {
+    const T = A.last.snap.view.teacher
+    const dx = x - T.x
+    const dz = z - T.z
+    const d = Math.hypot(dx, dz)
+    if (d < 0.15) return
+    const k = Math.min(1, 0.22 / d)
+    A.send({ type: 'input', teacher: { x: T.x + dx * k, z: T.z + dz * k } })
+    await wait(80)
+  }
+}
+const aisleX = cSeat.x + (cSeat.x > 0 ? -1.2 : 1.2)
+await goTo(aisleX, -4.4)
+await goTo(aisleX, cSeat.z)
+const loud1 = loud()
+check('감독관이 다가가면 소리가 커짐', loud1 > loud0 + 0.15, `${loud0.toFixed(2)} → ${loud1.toFixed(2)}`)
+check('울리는 폰 끄기', B.last.snap.view.me.phoneRinging === false && B.evs.some((e) => e.type === 'phoneOff'))
 const mine = (c) => c.evs.filter((e) => e.type === 'myPhone')
 check('내 폰이 울렸다는 알림은 본인에게만', mine(B).length === 1 && mine(B)[0].seat === sb.seat && mine(C).length === 1 && mine(A).length === 0)
 A.send({ type: 'input', teacher: { alert: true } })

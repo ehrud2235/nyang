@@ -4,7 +4,7 @@ import { TopBar, StudentHud, TeacherHud, SpectatorHud, Countdown, Feed, BigStamp
 import Result from './Result.jsx'
 import { useSlowView, useStudentControls } from './hooks.js'
 import { sfx, setMuted, isMuted } from './sfx.js'
-import { seatLabel, seatPos } from '../sim/constants.js'
+import { seatLabel } from '../sim/constants.js'
 
 export default function GameScreen({ session, onExit, onAgain, againLabel, menuLabel, myId, latency, banner }) {
   const view = useSlowView(session, 10)
@@ -33,18 +33,6 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
       return out
     })
   }, [])
-
-  // 소리를 듣는 위치: 감독관은 자기 위치, 학생은 자기 자리
-  const listenerPos = useCallback(() => {
-    if (role === 'teacher') {
-      const L = teacherLocal.current
-      if (L.ready) return L
-      const v = session.getView()
-      return v ? v.teacher : { x: 0, z: 0 }
-    }
-    if (role === 'student' && session.seat != null) return seatPos(session.seat)
-    return { x: 0, z: -2 }
-  }, [role, session])
 
   // 이벤트 → 알림/효과음
   useEffect(() => {
@@ -86,21 +74,13 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
             good ? sfx.win() : sfx.lose()
           }, 700)
           break
-        case 'alert': {
+        case 'alert':
           sfx.alertCard()
-          // 숨겨 둔 폰들이 울린다: 내 위치 기준으로 좌우·거리감
-          const L = listenerPos()
-          for (const p of e.pings || []) {
-            const d = Math.hypot(p.x - L.x, p.z - L.z)
-            const pan = Math.max(-1, Math.min(1, -(p.x - L.x) / 7))
-            if (p.mode === 'ring') sfx.ring({ pan, vol: 0.22 * Math.max(0.4, Math.min(1, 1 - d / 20)) })
-            else if (d < 7) sfx.vibe({ pan, vol: 0.45 * (1 - d / 7) })
-          }
-          const rings = (e.pings || []).filter((p) => p.mode === 'ring').length
-          const vibes = (e.pings || []).length - rings
-          push('warn', `📢 감독관이 재난 문자를 보냈다 — 따르릉 ${rings} · 드르륵 ${vibes}`)
+          push('warn', role === 'teacher' ? '📢 재난 문자 발송 — 소리가 커지는 쪽으로 가 봐라' : '📢 감독관이 재난 문자를 보냈다')
           break
-        }
+        case 'phoneOff':
+          push('info', '🔕 폰을 껐다')
+          break
         case 'phoneMode':
           sfx.click()
           push('info', e.mode === 'vibe' ? '📳 폰을 진동으로 바꿨다' : '🔔 폰을 소리로 바꿨다')
@@ -113,7 +93,30 @@ export default function GameScreen({ session, onExit, onAgain, againLabel, menuL
           break
       }
     })
-  }, [session, role, listenerPos])
+  }, [session, role])
+
+  // 숨긴 폰 소리: 서버가 알려주는 '내 위치에서 들리는 크기'대로 계속 바뀐다 (위치는 모름)
+  useEffect(() => {
+    let cur = null // { id, phones: [handle] }
+    const stop = () => {
+      cur?.phones.forEach((h) => h.stop())
+      cur = null
+    }
+    const id = setInterval(() => {
+      const a = session.getView()?.alert
+      if (!a) return stop()
+      if (!cur || cur.id !== a.id) {
+        stop()
+        const left = Math.max(0.2, a.dur - a.t)
+        cur = { id: a.id, phones: a.phones.map((p) => sfx.phone(p.mode, left)) }
+      }
+      a.phones.forEach((p, i) => cur.phones[i]?.set(p.vol))
+    }, 50)
+    return () => {
+      clearInterval(id)
+      stop()
+    }
+  }, [session])
 
   // 마지막 10초 째깍
   const lastTick = useRef(null)

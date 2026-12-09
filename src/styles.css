@@ -1155,3 +1155,35 @@ input {
 .keys-panel .hint b {
   color: var(--ink);
 }
+
+.ac-meter {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #3a3a40;
+}
+.ac-meter .bars {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+}
+.ac-meter .bars i {
+  width: 7px;
+  height: 14px;
+  border-radius: 2px;
+  background: #ddd6ca;
+}
+.ac-meter .bars i:nth-child(n + 4) {
+  height: 16px;
+}
+.ac-meter .bars i:nth-child(n + 7) {
+  height: 18px;
+}
+.ac-meter .bars i.on {
+  background: #d93025;
+}
+.ac-meter .hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #888;
+}

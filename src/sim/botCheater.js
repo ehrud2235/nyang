@@ -1,14 +1,15 @@
 // 봇 치터 (혼자 하기 - 선생 모드, 온라인 이탈자 대체). 인간 플레이어처럼 행동한다:
 // 선생님 시선이 없을 때 치팅하고, 시선이 오면 반응 시간 뒤에 필기로 돌아간다.
-import { COLS, EXAM, TEACHER, EMOTES, PHONE } from './constants.js'
+import { COLS, EXAM, TEACHER, EMOTES, PHONE, ALERT } from './constants.js'
 import { inCone, dist, rand, chance, wrapAngle, angleTo } from './geom.js'
 import { poseDuration } from './ai.js'
 
 const DIFF = {
   // vibe: 몰래 폰을 진동으로 바꿔 둘 확률
-  easy: { react: [0.55, 0.95], overHold: [0.5, 1.6], mimic: 0.01, caution: 0.6, greed: 0.5, vibe: 0.2 },
-  normal: { react: [0.3, 0.6], overHold: [0.1, 0.8], mimic: 0.05, caution: 0.85, greed: 0.35, vibe: 0.5 },
-  hard: { react: [0.18, 0.35], overHold: [0, 0.35], mimic: 0.1, caution: 1.0, greed: 0.2, vibe: 0.8 },
+  // keepRing: 폰이 울려도 겁나서 못 끄고 그냥 둘 확률
+  easy: { react: [0.55, 0.95], overHold: [0.5, 1.6], mimic: 0.01, caution: 0.6, greed: 0.5, vibe: 0.2, keepRing: 0.5 },
+  normal: { react: [0.3, 0.6], overHold: [0.1, 0.8], mimic: 0.05, caution: 0.85, greed: 0.35, vibe: 0.5, keepRing: 0.15 },
+  hard: { react: [0.18, 0.35], overHold: [0, 0.35], mimic: 0.1, caution: 1.0, greed: 0.2, vibe: 0.8, keepRing: 0.1 },
 }
 
 export function botCheaterInit(diff = 'normal') {
@@ -42,7 +43,22 @@ export function botCheaterStep(g, s, dt) {
   const danger = (seen || soon || tooClose) && !desperate
 
   b.cool -= dt
-  if (s.toggleT > 0) return // 폰 모드 바꾸는 중
+  if (s.toggleT > 0) return // 폰 만지는 중
+  // 재난 문자로 내 폰이 울린다: 감독관이 안 볼 때 몰래 끈다
+  const ringing = g.alert && g.alert.phones.some((p) => p.seat === s.seat && !p.off)
+  if (ringing) {
+    if (b.silenceFor !== g.alert.id) {
+      b.silenceFor = g.alert.id
+      b.silenceAt = chance(D.keepRing) ? Infinity : g.alert.t + rand(...D.react) + rand(0.8, 2.5) // 폰을 꺼낼지 망설이는 시간
+    }
+    if (!seen && !soon && !tooClose && g.alert.t >= b.silenceAt) {
+      s.hold = null
+      s.emote = null
+      s.toggleT = ALERT.silenceTime
+      s.toggleAct = 'off'
+      return
+    }
+  }
   if (s.hold) {
     const productive =
       s.hold === 'lap' ? s.sheetLeft > 0 : s.hold === 'palm' ? s.palmLeft > 0 : s.hold === 'phone' ? true : copyable(s, neighbor(g, s, s.hold))
@@ -78,6 +94,7 @@ export function botCheaterStep(g, s, dt) {
   // 안전할 때 몰래 진동으로 (재난 문자 대비)
   if (b.wantVibe && s.phoneMode === 'ring' && d > 6.5 && !soon) {
     s.toggleT = PHONE.toggleTime
+    s.toggleAct = 'mode'
     b.wantVibe = false
     b.cool = rand(0.5, 1.5)
     return

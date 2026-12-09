@@ -6,7 +6,6 @@ import Student from './Student.jsx'
 import { Teacher, VisionCone } from './Teacher.jsx'
 import { SEATS, TEACHER, seatPos } from '../sim/constants.js'
 import { inCone, dist, moveCircle, turnToward } from '../sim/geom.js'
-import { textTex } from './textures.js'
 
 const SEAT_POS = Array.from({ length: SEATS }, (_, i) => seatPos(i))
 const DEBUG = typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')
@@ -55,7 +54,6 @@ export default function GameView({ session, slow, notes, onNote, teacherLocal })
       <AccuseRing session={session} />
       {myRole === 'teacher' && <HoverRing session={session} local={teacherLocal} />}
       {myRole === 'teacher' && <BlindOverlay local={teacherLocal} session={session} />}
-      <RingPings session={session} slow={slow} />
       {DEBUG && <DebugHook session={session} teacherLocal={teacherLocal} />}
     </Canvas>
   )
@@ -365,62 +363,5 @@ function BlindOverlay({ local, session }) {
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial color="#0b0e14" transparent opacity={0.38} depthWrite={false} />
     </mesh>
-  )
-}
-
-// 재난 문자에 숨긴 폰이 울린 곳: 따르릉(소리)은 거의 그 자리, 드르륵(진동)은 넓은 '이 근처'
-function RingPings({ session, slow }) {
-  const a = slow?.alert
-  if (!a) return null
-  return a.pings.map((p, i) => <RingPing key={`${a.id}:${i}`} p={p} session={session} />)
-}
-
-function RingPing({ p, session }) {
-  const ring = p.mode === 'ring'
-  const col = ring ? '#ff3b30' : '#a46bff'
-  const w0 = useRef()
-  const w1 = useRef()
-  const w2 = useRef()
-  const disc = useRef()
-  const label = useRef()
-  const tex = useMemo(
-    () => textTex(ring ? '따르릉!' : '드르륵…', { w: 256, h: 96, font: '900 54px sans-serif', color: '#ffffff', bg: col, radius: 44 }),
-    [ring, col],
-  )
-  useFrame((state) => {
-    const v = session.getView()
-    const t = v?.alert?.t ?? 0
-    const dur = v?.alert?.dur ?? 1
-    const fade = Math.max(0, Math.min(1, (dur - t) / 0.5, t / 0.15))
-    ;[w0, w1, w2].forEach((w, i) => {
-      if (!w.current) return
-      const k = (t * (ring ? 1.2 : 0.75) + i / 3) % 1
-      w.current.scale.setScalar(0.25 + k * p.r)
-      w.current.material.opacity = (1 - k) * 0.85 * fade
-    })
-    if (disc.current) disc.current.material.opacity = (ring ? 0.16 : 0.2) * fade
-    if (label.current) {
-      const el = state.clock.elapsedTime
-      label.current.position.y = 1.7 + Math.abs(Math.sin(el * (ring ? 9 : 5))) * 0.12
-      label.current.position.x = ring ? 0 : Math.sin(el * 40) * 0.03
-      label.current.material.opacity = fade
-    }
-  })
-  return (
-    <group position={[p.x, 0.05, p.z]}>
-      <mesh ref={disc} rotation={[-Math.PI / 2, 0, 0]} renderOrder={6}>
-        <circleGeometry args={[p.r, 48]} />
-        <meshBasicMaterial color={col} transparent opacity={0.16} depthWrite={false} depthTest={false} />
-      </mesh>
-      {[w0, w1, w2].map((r, i) => (
-        <mesh key={i} ref={r} rotation={[-Math.PI / 2, 0, 0]} renderOrder={7}>
-          <ringGeometry args={[0.9, 1, 48]} />
-          <meshBasicMaterial color={col} transparent opacity={0} depthWrite={false} depthTest={false} />
-        </mesh>
-      ))}
-      <sprite ref={label} position={[0, 1.7, 0]} scale={[1.05, 0.39, 1]} renderOrder={30}>
-        <spriteMaterial map={tex} transparent depthTest={false} />
-      </sprite>
-    </group>
   )
 }

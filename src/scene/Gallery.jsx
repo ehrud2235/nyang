@@ -13,7 +13,7 @@ export default function Gallery() {
         <directionalLight position={[4, 8, -6]} intensity={1.5} castShadow />
         {POSES.map((p, i) => (
           <group key={p}>
-            <Student seat={i} x={(2.5 - (i % 6)) * 1.6} z={i < 6 ? 0 : 2.6} getLive={() => ({ pose: p, vis: true, alive: p !== 'dead', paper: p === 'lap' })} slow={null} showLabel={false} />
+            <Student seat={i} x={(2.5 - (i % 6)) * 1.6} z={i < 6 ? 0 : 2.6} getLive={() => ({ pose: p, vis: true, alive: p !== 'dead', ownPaper: p === 'lap' })} slow={null} showLabel={false} />
           </group>
         ))}
       </Canvas>

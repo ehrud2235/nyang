@@ -26,17 +26,6 @@ export function setMuted(m) {
 }
 export const isMuted = () => muted
 
-// 좌우 위치가 있는 소리용 출력 (pan: -1 왼쪽 ~ 1 오른쪽)
-function bus(pan = 0) {
-  const c = ac()
-  if (!c || muted) return null
-  if (!c.createStereoPanner) return master
-  const p = c.createStereoPanner()
-  p.pan.value = Math.max(-1, Math.min(1, pan))
-  p.connect(master)
-  return p
-}
-
 function tone(freq, dur, { type = 'sine', vol = 0.3, at = 0, slide = null, out = null } = {}) {
   const c = ac()
   if (!c || muted) return
@@ -140,16 +129,26 @@ export const sfx = {
     tone(1568, 0.12, { vol: 0.06 })
     tone(2093, 0.18, { vol: 0.06, at: 0.1 })
   },
-  // 숨겨 둔 폰의 재난 문자 경보음 (소리 모드)
-  ring({ pan = 0, vol = 0.2, dur = 3.4 } = {}) {
-    const out = bus(pan)
-    if (!out) return
-    for (let t = 0, i = 0; t < dur; t += 0.22, i++) tone(i % 2 ? 1180 : 1560, 0.2, { type: 'square', vol: vol * 0.5, at: t, out })
-  },
-  // 진동 모드
-  vibe({ pan = 0, vol = 0.4, dur = 3.4 } = {}) {
-    const out = bus(pan)
-    if (!out) return
-    for (let t = 0; t < dur; t += 0.75) buzz(0.45, { vol, at: t, out })
+  // 숨겨 둔 폰 하나: 울리는 동안 크기를 계속 바꿀 수 있다 (가까울수록 크게)
+  phone(mode, dur) {
+    const c = ac()
+    if (!c || muted) return { set() {}, stop() {} }
+    const out = c.createGain()
+    out.gain.value = 0
+    out.connect(master)
+    if (mode === 'ring') {
+      for (let t = 0, i = 0; t < dur; t += 0.22, i++) tone(i % 2 ? 1180 : 1560, 0.2, { type: 'square', vol: 0.11, at: t, out })
+    } else {
+      for (let t = 0; t < dur; t += 0.75) buzz(0.45, { vol: 0.45, at: t, out })
+    }
+    return {
+      set(v) {
+        out.gain.setTargetAtTime(Math.max(0, Math.min(1.2, v)), c.currentTime, 0.06)
+      },
+      stop() {
+        out.gain.setTargetAtTime(0, c.currentTime, 0.05)
+        setTimeout(() => out.disconnect(), 400)
+      },
+    }
   },
 }

@@ -1,14 +1,19 @@
 // 봇 감독관 (혼자 하기 - 학생 모드). 정답(누가 인간인지)을 몰래 보지 않는다.
-// AI는 치팅하지 않으므로, 시야 안에서 치팅하는 모습을 '알아채면' 그 학생은 인간이다.
-// 기습 재난 문자로 폰이 울린 근처를 기억해 두고 그쪽을 집중 감시한다.
+// AI는 치팅하지 않으므로, 시야 안에서 치팅하는 몸짓을 '알아채면' 그 학생은 인간이다.
+// 기습 재난 문자 때는 사람처럼 귀로만 찾는다: 서 있는 곳에서 들리는 크기만 듣고 걸어가며 좁힌다.
 import { SEATS, TEACHER, SUS_POSES, ALERT } from './constants.js'
 import { inCone, dist, angleTo, turnToward, moveCircle, findPath, rand, chance, clamp, wrapAngle } from './geom.js'
+import { heardAt, predictVolume } from './alert.js'
+
+// 자세별로 알아채기 어려운 정도 (손바닥은 턱 괴기처럼 보여서 오래 봐야 안다)
+const SUBTLE = { palm: 1.8, lookL: 1, lookR: 1, lap: 1, phone: 1 }
 
 const DIFF = {
   // notice: 치팅하는 모습을 이만큼 봐야 알아챈다(초), far: 멀면 더 오래 걸림
-  easy: { notice: 0.6, far: 1.8, flick: 0.04, speed: 0.75, turn: 0.55, alertRate: 0.012, gamble: 0 },
-  normal: { notice: 0.32, far: 1.5, flick: 0.12, speed: 0.9, turn: 0.75, alertRate: 0.02, gamble: 0.5 },
-  hard: { notice: 0.17, far: 1.25, flick: 0.28, speed: 1.0, turn: 1.0, alertRate: 0.03, gamble: 1 },
+  // ear: 소리 크기를 잘못 들을 정도
+  easy: { notice: 0.6, far: 1.8, flick: 0.04, speed: 0.75, turn: 0.55, alertRate: 0.012, gamble: 0, ear: 0.12 },
+  normal: { notice: 0.3, far: 1.5, flick: 0.14, speed: 0.9, turn: 0.75, alertRate: 0.02, gamble: 0.5, ear: 0.14 },
+  hard: { notice: 0.17, far: 1.25, flick: 0.28, speed: 1.0, turn: 1.0, alertRate: 0.03, gamble: 1, ear: 0.04 },
 }
 
 export function botTeacherInit(diff = 'normal') {
@@ -23,6 +28,9 @@ export function botTeacherInit(diff = 'normal') {
     target: null,
     stayT: 0,
     alertId: 0,
+    samples: [], // 재난 문자 중 들은 소리 { x, z, L }
+    sampleT: 0,
+    hyp: null, // 소리로 추측한 자리
     waitT: 1.2,
     gaze: null,
     gazeT: 0,
@@ -49,10 +57,9 @@ export function botTeacherStep(g, dt) {
     if (vis) {
       b.lastSeen[i] = g.t
       if (SUS_POSES.has(s.pose)) {
-        b.seen[i] += dt / (d > 5.5 ? D.far : 1)
+        b.seen[i] += dt / ((d > 5.5 ? D.far : 1) * (SUBTLE[s.pose] || 1))
         if (b.seen[i] >= D.notice) b.sure[i] = true
       } else b.seen[i] = Math.max(0, b.seen[i] - dt * 0.6)
-      if (s.paper && d <= TEACHER.paperRange) b.sure[i] = true
       // 딴짓을 한 번도 안 하는 학생 = 들킬까 봐 얼어 있는 인간일 수도
       const o = b.obs[i]
       o.watch += dt
@@ -62,22 +69,36 @@ export function botTeacherStep(g, dt) {
     b.att[i] = Math.max(0, b.att[i] - dt * 0.006)
   }
 
-  // 폰이 울린 곳 근처를 기억 (울린 위치는 모두에게 들리는 정보)
-  if (g.alert && g.alert.id !== b.alertId) {
-    b.alertId = g.alert.id
-    for (const p of g.alert.pings) {
-      const sig = Math.max(0.6, p.r * 0.65)
-      const w = p.mode === 'ring' ? 1.7 : 1.0
-      for (const s of g.seats) {
-        if (!s.alive) continue
-        const d = dist(s.x, s.z - 0.25, p.x, p.z)
-        b.att[s.seat] += w * Math.exp(-(d * d) / (2 * sig * sig))
+  // 재난 문자: 귀로 듣기. 위치는 모르고, 지금 선 곳에서 들리는 크기만 안다.
+  if (g.alert) {
+    if (g.alert.id !== b.alertId) {
+      b.alertId = g.alert.id
+      b.samples = []
+      b.hyp = null
+      if (b.mode !== 'hunt') {
+        b.mode = 'listen'
+        b.path = []
       }
     }
-    if (b.mode !== 'hunt') {
-      b.mode = 'patrol'
-      b.path = []
+    b.sampleT -= dt
+    if (b.sampleT <= 0) {
+      b.sampleT = 0.25
+      const L = Math.max(0, heardAt(g, T.x, T.z) + (Math.random() * 2 - 1) * D.ear)
+      b.samples.push({ x: T.x, z: T.z, L })
+      b.hyp = guessSeats(g, b)[0]?.seat ?? null
     }
+  } else if (b.samples.length) {
+    // 다 울린 뒤: 들은 소리에 가장 잘 맞는 자리들을 의심
+    const ranked = guessSeats(g, b)
+    if (ranked.length) {
+      const best = ranked[0].err
+      ranked.slice(0, 4).forEach((r, k) => {
+        if (r.err <= best * 1.6 + 0.004) b.att[r.seat] += k === 0 ? 0.9 : 0.35
+      })
+    }
+    b.samples = []
+    b.hyp = null
+    if (b.mode === 'listen') b.mode = 'patrol'
   }
 
   // 2) 판단
@@ -114,6 +135,7 @@ export function botTeacherStep(g, dt) {
     T.accuse = null
     b.path = []
   }
+  if (b.mode === 'listen' && !g.alert) b.mode = 'patrol'
   if (b.mode === 'patrol' && best >= 0 && bestAtt >= 0.6) {
     b.mode = 'watch'
     b.target = best
@@ -144,6 +166,29 @@ export function botTeacherStep(g, dt) {
       T.walking = 0
     }
     if (inCone(T, s.x, s.z) && d <= TEACHER.catchRange && !T.accuse) T.accuse = { seat: b.target, t: 0 }
+  } else if (b.mode === 'listen') {
+    // 소리가 커질 것 같은 쪽으로 걸어가며, 그쪽을 쳐다본다
+    const loud = b.samples.length ? Math.max(...b.samples.map((x) => x.L)) : 0
+    const s = b.hyp != null && loud > 0.08 ? g.seats[b.hyp] : null
+    if (s) {
+      if (dist(T.x, T.z, s.x, s.z) > 2.2) {
+        if (!b.path.length || b.pathFor !== s.seat) {
+          b.path = findPath(T.x, T.z, ...asideOf(s))
+          b.pathFor = s.seat
+        }
+        walk(g, dt, D)
+      } else {
+        b.path = []
+        T.walking = 0
+      }
+      gazeTarget = angleTo(T.x, T.z, s.x, s.z)
+    } else {
+      // 아무 소리도 안 들리면 아무 데나 돌아다니며 들어 본다
+      if (!b.path.length) b.path = findPath(T.x, T.z, ...pickPatrolGoal(g, b))
+      walk(g, dt, D)
+      const p = b.path[0]
+      if (p) gazeTarget = angleTo(T.x, T.z, p.x, p.z)
+    }
   } else if (b.mode === 'watch') {
     // 의심 가는 자리 근처로 가서 지켜본다
     const s = g.seats[b.target]
@@ -206,6 +251,27 @@ export function botTeacherStep(g, dt) {
     if (s) gazeTarget = angleTo(T.x, T.z, s.x, s.z)
   }
   T.angle = turnToward(T.angle, gazeTarget, TEACHER.turnRate * turnMul * dt)
+}
+
+// 들은 소리(위치마다 크기)에 가장 잘 맞는 자리 순서 — 폰 하나가 그 자리에 있다고 가정
+function guessSeats(g, b) {
+  const S = b.samples
+  if (S.length < 2 || Math.max(...S.map((x) => x.L)) < 0.08) return []
+  const out = []
+  for (const seat of g.seats) {
+    if (!seat.alive) continue
+    let best = Infinity
+    for (const mode of ['ring', 'vibe']) {
+      let e = 0
+      for (const x of S) {
+        const d = x.L - predictVolume(seat, mode, x.x, x.z)
+        e += d * d
+      }
+      best = Math.min(best, e / S.length)
+    }
+    out.push({ seat: seat.seat, err: best })
+  }
+  return out.sort((a, b) => a.err - b.err)
 }
 
 function asideOf(s) {
