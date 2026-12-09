@@ -9,22 +9,47 @@ const GREY = new THREE.Color('#9a9a9a')
 const HAIRS = ['#2a211c', '#3a2a20', '#1d1a19', '#4a3426', '#2f2622']
 const SKINS = ['#f1d3b8', '#e8c4a2', '#f3dcc6', '#dcb38f']
 
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+// 책상 윗면(0.74) + 팔 두께. 팔꿈치·손을 이 높이에 얹으면 책상 위에 놓인 것처럼 보인다
+const DESK_Y = 0.8
+
+// 팔을 책상 위에 얹는다: 상체 기울기에 맞춰 팔꿈치 높이 ye, 손 높이 yh 가 되도록 어깨·팔꿈치 각을 푼다.
+// sz = 팔꿈치를 옆으로 벌리는 정도, ez = 아래팔을 안쪽으로 모으는 정도 (왼팔 음수 / 오른팔 양수가 안쪽)
+// back = 손이 팔꿈치보다 몸 쪽으로 (턱 괴기처럼 아래팔을 세워 접을 때)
+function onDesk(P, side, sz, ez, ye = DESK_Y, yh = DESK_Y, back = false) {
+  const tX = P.torsoX
+  const sgn = side === 'l' ? 1 : -1
+  const ys = 0.5 + (sgn * 0.215 * Math.sin(P.torsoZ) + 0.42 * Math.cos(P.torsoZ)) * Math.cos(tX)
+  const p = -Math.acos(clamp((ys - ye) / (0.27 * Math.cos(sz)), -1, 1))
+  const c = Math.sin(sz) * Math.sin(ez) * Math.cos(p)
+  const q = Math.acos(clamp((c - (yh - ye) / 0.25) / Math.cos(ez), -1, 1))
+  const e = (back ? q - Math.PI * 2 : -q) - p
+  P[side + 'Sx'] = p - tX
+  P[side + 'Sz'] = sz
+  P[side + 'E'] = e
+  P[side + 'Ez'] = ez
+}
+
 // 관절 목표값
 function poseTargets(pose, t, seed) {
   const P = {
     torsoX: 0.22, torsoY: 0, torsoZ: 0, headX: 0.5, headY: 0, headZ: 0, eyeX: 0, eyeY: 0,
-    lSx: -0.62, lSz: 0.18, lE: -0.95, rSx: -0.72, rSz: -0.16, rE: -0.9, mouth: 0, pen: 1, paper: 0, phone: 0,
+    lSx: 0, lSz: 0, lE: 0, lEz: 0, rSx: 0, rSz: 0, rE: 0, rEz: 0, mouth: 0, pen: 1, paper: 0, phone: 0,
   }
+  // 기본: 양팔 다 책상 위 (포즈마다 상체를 정한 뒤 다시 맞춘다)
+  let left = true
+  let right = true
   const s = Math.sin
   switch (pose) {
     case 'write':
+      // 시험지 위에 펜 쥔 오른손, 왼손은 종이 귀퉁이를 누른다
       P.torsoX = 0.3
       P.headX = 0.48 + s(t * 0.7 + seed) * 0.04
       P.headZ = s(t * 0.5 + seed) * 0.05
-      P.rSx = -0.78 + s(t * 9 + seed) * 0.05
-      P.rSz = -0.12 + s(t * 13 + seed) * 0.06
-      P.rE = -0.85 + s(t * 11 + seed) * 0.05
       P.eyeY = -0.012
+      onDesk(P, 'l', 0.24, -0.85)
+      onDesk(P, 'r', -0.24, 0.62 + s(t * 7 + seed) * 0.07 + s(t * 13 + seed) * 0.03, DESK_Y, DESK_Y + 0.008 + s(t * 11 + seed) * 0.008)
+      left = right = false
       break
     case 'lookL':
       P.torsoX = 0.14
@@ -47,6 +72,7 @@ function poseTargets(pose, t, seed) {
       P.eyeY = -0.01
       break
     case 'lap':
+      // 무릎 위 커닝페이퍼: 손이 책상 밑으로 내려간다 (이게 티 나는 부분)
       P.torsoX = -0.08
       P.headX = 1.05
       P.lSx = -0.25
@@ -57,6 +83,7 @@ function poseTargets(pose, t, seed) {
       P.rE = -0.7
       P.eyeY = -0.015
       P.paper = 1
+      left = right = false
       break
     case 'phone':
       // 책상 아래로 폰을 숨겨 들고 내려다본다
@@ -71,25 +98,26 @@ function poseTargets(pose, t, seed) {
       P.eyeY = -0.016
       P.pen = 0
       P.phone = 1
+      left = right = false
       break
     case 'palm':
+      // 왼손바닥을 얼굴 앞에 들고 들여다본다
       P.torsoX = 0.16
       P.headX = 0.3
       P.headY = -0.12
-      P.lSx = -1.1
-      P.lSz = -0.32
-      P.lE = -1.7
+      onDesk(P, 'l', 0.12, -0.6, DESK_Y, 0.97)
       P.eyeY = -0.012
       P.eyeX = -0.006
+      left = false
       break
     case 'chin':
-      P.torsoX = 0.24
-      P.headX = 0.18
-      P.headZ = 0.14
-      P.rSx = -0.95
-      P.rSz = 0.28
-      P.rE = -2.15
+      // 팔꿈치를 책상에 세우고 턱을 괸다
+      P.torsoX = 0.42
+      P.headX = -0.12
+      P.headZ = 0.12
+      onDesk(P, 'r', -0.05, 0.85, DESK_Y, 0.93, true)
       P.pen = 0
+      right = false
       break
     case 'scratch':
       P.torsoX = 0.15
@@ -99,6 +127,7 @@ function poseTargets(pose, t, seed) {
       P.rSz = 0.2
       P.rE = -1.9 + s(t * 16) * 0.12
       P.pen = 0
+      right = false
       break
     case 'stretch': {
       P.torsoX = -0.12
@@ -111,16 +140,20 @@ function poseTargets(pose, t, seed) {
       P.rE = -0.25
       P.pen = 0
       P.eyeY = 0.01
+      left = right = false
       break
     }
     case 'yawn':
       P.torsoX = 0.02
       P.headX = -0.28
-      P.rSx = -1.25
-      P.rSz = 0.36
-      P.rE = -2.05
+      // 오른손으로 입을 가린다
+      P.rSx = -1.8
+      P.rSz = 0.3
+      P.rE = -1.25
+      P.rEz = 0.5
       P.mouth = 1
       P.pen = 0
+      right = false
       break
     case 'lookUp':
       P.torsoX = 0.1
@@ -138,8 +171,14 @@ function poseTargets(pose, t, seed) {
       P.rSz = -0.1
       P.rE = -0.15
       P.pen = 0
+      left = right = false
       break
   }
+  // 나머지 팔은 책상 위에 편하게 얹는다 (아래팔을 살짝 안으로 모아서).
+  // 몸을 비틀어도 손은 종이 근처에 그대로 있도록 비튼 만큼 아래팔을 반대로 돌린다
+  const twist = -P.torsoY * 1.4
+  if (left) onDesk(P, 'l', 0.2, -0.42 + twist)
+  if (right) onDesk(P, 'r', -0.2, 0.42 + twist)
   return P
 }
 
@@ -195,9 +234,9 @@ export default function Student({ seat, x, z, getLive, slow, own, note, reveal, 
     R.head.current.rotation.set(j.headX, j.headY, j.headZ, 'YXZ')
     R.eyes.current.position.set(j.eyeX, 0.205 + j.eyeY, 0)
     R.lS.current.rotation.set(j.lSx, 0, j.lSz)
-    R.lE.current.rotation.set(j.lE, 0, 0)
+    R.lE.current.rotation.set(j.lE, 0, j.lEz)
     R.rS.current.rotation.set(j.rSx, 0, j.rSz)
-    R.rE.current.rotation.set(j.rE, 0, 0)
+    R.rE.current.rotation.set(j.rE, 0, j.rEz)
     R.mouth.current.scale.set(1 + j.mouth * 0.4, 1 + j.mouth * 5, 1)
     R.pen.current.visible = j.pen > 0.5
     R.paper.current.visible = !!data?.ownPaper && pose === 'lap'
