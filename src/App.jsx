@@ -23,7 +23,13 @@ function Main() {
   })
   const [session, setSession] = useState(null)
   const [online, setOnline] = useState(null)
-  const [name, setNameState] = useState(() => localStorage.getItem(NAME_KEY) || '')
+  const [name, setNameState] = useState(() => {
+    try {
+      return localStorage.getItem(NAME_KEY) || ''
+    } catch {
+      return ''
+    }
+  })
   const screenRef = useRef(screen)
   screenRef.current = screen
   const sessionRef = useRef(null)
@@ -31,7 +37,11 @@ function Main() {
 
   const setName = (n) => {
     setNameState(n)
-    localStorage.setItem(NAME_KEY, n)
+    try {
+      localStorage.setItem(NAME_KEY, n)
+    } catch {
+      // 저장소를 못 쓰는 환경이면 이름을 기억하지 않는다
+    }
   }
 
   useEffect(() => {
