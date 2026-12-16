@@ -1,0 +1,247 @@
+# 데이터 모델 (DATA_MODEL)
+
+기준 문서: 설계서 §5-1~5-7, §06 데이터 관계. 설계서의 snake_case 개념 이름은 코드에서 camelCase로 표기한다(대응표는 맨 아래).
+
+## 1. 공통 규칙
+
+| 항목 | 규칙 |
+|---|---|
+| 식별자 | `id`: UUID v4 문자열. `crypto.randomUUID()`가 없으면(비보안 컨텍스트) `crypto.getRandomValues()`로 생성 |
+| 날짜(LocalDate) | `YYYY-MM-DD` 문자열. **시간대가 없는 사용자 지역 달력 날짜**. 구매일, 마감일, 사건 발생일 등 |
+| 시각(Timestamp) | `Date.prototype.toISOString()` UTC 문자열. 기록 생성/수정 시각(`createdAt`, `updatedAt`) |
+| 금액(Money) | 원 단위 정수, 0 ~ 9,999,999,999. 모르면 `null` |
+| 선택 텍스트 | 값이 없으면 빈 문자열 `''`. 날짜·숫자는 `null` |
+| 오늘 | 사용자의 지역 시간대 기준 `getFullYear/getMonth/getDate`로 만든 LocalDate. `new Date('YYYY-MM-DD')`(UTC 해석)는 사용 금지 |
+| 날짜 연산 | LocalDate → `Date.UTC(y,m-1,d)` 일수(epoch day)로 바꿔 계산. DST·시간대 영향 없음 |
+
+## 2. 엔터티
+
+### 2.1 Workspace (meta 키 `workspace`)
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| id | string | 워크스페이스 ID |
+| name | string 1~40 | 표시 이름 (예: "내 물건") |
+| kind | `PERSONAL` \| `DEMO` | 실제 / 체험용(샘플) |
+| schemaVersion | number | 현재 1 |
+| createdAt | Timestamp | |
+
+기타 meta 키: `activity` `{ lastModifiedAt }`(모든 쓰기마다 갱신), `backup` `{ lastBackupAt, lastRestoreAt }`.
+
+### 2.2 Product (제품) — 설계서 5-1
+| 필드 | 타입 | 필수 | 규칙 |
+|---|---|---|---|
+| id | string | Y | product_id |
+| name | string | Y | 1~100자 (공백 제거 후) |
+| brand | string | N | ≤ 60자, 제조사/브랜드 |
+| modelName | string | N | ≤ 60자, 모델명 *(확장)* |
+| serialNumber | string | N | ≤ 60자, 시리얼 번호 *(확장)* |
+| category | Category | Y | 기본값 `OTHER` |
+| purchaseDate | LocalDate\|null | N | 유효한 날짜, 오늘 이후 불가 |
+| purchasePrice | Money\|null | N | 0 이상 정수 |
+| purchasePlace | string | N | ≤ 60자, 구매처 |
+| description | string | N | ≤ 2000자, 메모 |
+| status | ProductStatus | Y | 기본값 `IN_USE` |
+| createdAt / updatedAt | Timestamp | Y | |
+
+*(확장)* 표시는 설계서에 없던 필드다. 수리·보증 접수 때 모델명과 시리얼이 필요해 추가했다(DECISIONS DEC-12).
+
+**Category**: `ELECTRONICS` 전자기기, `APPLIANCE` 가전제품, `FURNITURE` 가구 및 인테리어, `FASHION` 의류 및 액세서리, `HOUSEHOLD` 생활용품, `VEHICLE` 자동차 및 이동수단, `OTHER` 기타.
+
+**ProductStatus**: `IN_USE` 사용 중, `STORED` 보관 중, `RETURNED` 반품 완료, `SOLD` 판매·양도, `DISPOSED` 폐기.
+`IN_USE`와 `STORED`는 "관리 중"이다. 나머지 상태의 제품은 일정·할 일 목록에서 제외하지만 기록은 남긴다.
+
+### 2.3 Deadline (일정) — 설계서 5-2
+| 필드 | 타입 | 필수 | 규칙 |
+|---|---|---|---|
+| id | string | Y | deadline_id |
+| productId | string | Y | Product.id |
+| caseId | string\|null | N | 관리 건의 후속 일정(예: 판매자 답변 확인)일 때 ServiceCase.id |
+| type | DeadlineType | Y | |
+| title | string | Y | 1~60자, 유형별 기본값 제공 |
+| dueDate | LocalDate | Y | 마감일/만료일/예정일 |
+| status | `OPEN` \| `DONE` \| `SKIPPED` | Y | |
+| completedDate | LocalDate\|null | N | completed_at. DONE/SKIPPED가 된 날짜 |
+| note | string | N | ≤ 1000자 |
+| startDate | LocalDate\|null | N | WARRANTY_END: 보증 시작일 (dueDate보다 늦을 수 없음) |
+| provider | string | N | WARRANTY_END: 보증 제공 주체(제조사, 판매처, 카드사 등) ≤ 60자 |
+| repeat | `{ every, unit }`\|null | N | MAINTENANCE만. every 1~999, unit `DAY`\|`WEEK`\|`MONTH`\|`YEAR` |
+| createdAt / updatedAt | Timestamp | Y | |
+
+**DeadlineType**과 정보 출처(설계서 "중요 정책"에 따라 서로 다른 유형으로 분리):
+
+| 유형 | 의미 | 출처 | 임박 기준 |
+|---|---|---|---|
+| `RETURN_DEADLINE` | 반품·교환 마감일 | 판매자 정책(사용자 확인) | 3일 이내 |
+| `WARRANTY_END` | 보증 종료일 | 제조사/판매처 보증(사용자 확인) | 30일 이내 |
+| `MAINTENANCE` | 유지보수 예정일(반복 가능) | 사용자 개인 일정 | 7일 이내 |
+| `CUSTOM_REMINDER` | 기타 할 일(판매자 문의 예정 등) | 사용자 개인 일정 | 3일 이내 |
+
+**시스템은 마감일을 계산해 만들지 않는다.** 모든 dueDate는 사용자가 입력한다.
+단, 반복 유지보수를 완료하면 "다음 예정일 = 완료일 + 반복 주기"를 **제안**한다. 사용자가 확인·수정한 값을 저장한다(DEC-08).
+
+### 2.4 ServiceCase (관리 건) — 설계서 5-3
+| 필드 | 타입 | 필수 | 규칙 |
+|---|---|---|---|
+| id | string | Y | case_id |
+| productId | string | Y | |
+| type | `RETURN` \| `EXCHANGE` \| `REPAIR` \| `INQUIRY` \| `OTHER` | Y | 반품/교환/수리/문의/기타 |
+| title | string | Y | 1~80자 |
+| description | string | N | ≤ 2000자 |
+| status | CaseStatus | Y | current_status |
+| openedDate | LocalDate | Y | 시작·접수일, 오늘 이후 불가 |
+| closedDate | LocalDate\|null | N | 종료 상태가 된 날짜, 재개하면 null |
+| counterparty | string | N | 판매처·서비스센터 등 ≤ 60자 |
+| referenceNumber | string | N | 접수번호 ≤ 60자 |
+| cost | Money\|null | N | 비용(수리비 등) |
+| createdAt / updatedAt | Timestamp | Y | |
+
+**CaseStatus**: `DRAFT` 준비 중, `SUBMITTED` 접수됨, `WAITING` 회신·입고 대기, `IN_PROGRESS` 진행 중, `COMPLETED` 완료, `REJECTED` 거절됨, `CANCELLED` 취소됨.
+`COMPLETED`, `REJECTED`, `CANCELLED`가 종료 상태다. 종료된 건도 다시 열 수 있다. 상태를 바꿀 때마다 이벤트가 남는다.
+
+### 2.5 TimelineEvent (이벤트) — 설계서 5-3 "이벤트 기록", 5-5
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| id | string | |
+| productId | string | |
+| caseId | string\|null | 관리 건 이벤트면 연결 |
+| deadlineId | string\|null | 일정 이벤트면 연결 |
+| type | EventType | 아래 표 |
+| date | LocalDate | 사건이 일어난 날(타임라인 정렬 기준) |
+| title | string | 표시 제목(생성 시점 스냅숏) |
+| description | string | 설명/상담 내용 ≤ 2000자 |
+| attachmentIds | string[] | 관련 증빙 파일 |
+| data | object\|null | 구조화 정보(예: `{from,to}` 상태, `{fields}` 변경 항목, `{cost}`) |
+| origin | `SYSTEM` \| `USER` | 사용자가 직접 기록한 사건은 USER(수정·삭제 가능) |
+| createdAt | Timestamp | 같은 날짜 내 정렬 보조 |
+
+| EventType | 생성 시점 |
+|---|---|
+| `PRODUCT_CREATED` | 제품 등록 (date = 등록한 날) |
+| `PRODUCT_UPDATED` | 제품 정보 수정 (변경 항목 기록) |
+| `PURCHASE_REGISTERED` | **저장하지 않음.** 구매일로부터 타임라인 엔진이 파생한다(구매일 변경 시 자동 일치) |
+| `DEADLINE_CREATED` / `DEADLINE_UPDATED` | 일정 등록 / 마감일 변경 |
+| `DEADLINE_COMPLETED` | 일정 완료·건너뜀 (`data.status`) |
+| `MAINTENANCE_COMPLETED` | 유지보수 완료 (`data.cost`, 다음 예정일) |
+| `CASE_OPENED` / `CASE_STATUS_CHANGED` / `CASE_NOTE` | 관리 건 생성 / 상태 변경 / 상담·처리 기록 |
+| `ATTACHMENT_ADDED` | 증빙 파일 추가 |
+| `USER_EVENT` | 사용자 기록 사건(배송 완료, 이상 발견, 판매자 문의 등) |
+
+### 2.6 Attachment (첨부 자료) — 설계서 5-4
+| 필드 | 타입 | 설명 |
+|---|---|---|
+| id | string | attachment_id |
+| productId | string | 반드시 제품에 연결 |
+| caseId | string\|null | 관리 건에도 연결 가능 |
+| kind | `RECEIPT` \| `PHOTO` \| `WARRANTY` \| `MANUAL` \| `REPAIR_DOC` \| `OTHER` | 영수증/제품 사진/보증서/설명서/수리 내역서/기타 |
+| fileName | string | ≤ 150자 |
+| fileType | `IMAGE` \| `PDF` \| `DOCUMENT` | 내용(시그니처) 검사로 결정 |
+| mimeType | string | |
+| fileSize | number | bytes, 1 ~ 20 MB |
+| fileRef | string | file_reference → StoredFile.id |
+| sha256 | string | 무결성·중복 확인용 |
+| note | string | ≤ 300자 |
+| createdAt | Timestamp | |
+
+**StoredFile** (`files` 저장소): `{ id, blob: Blob }`. 메타데이터와 분리해서 목록 조회 때 파일 내용을 읽지 않는다.
+
+허용 형식: 이미지(JPEG·PNG·GIF·WebP), PDF, 문서(TXT·DOCX·XLSX·PPTX·HWPX·HWP·DOC·XLS).
+확장자와 파일 앞부분의 시그니처(magic bytes)가 모두 맞아야 한다. HEIC 등 브라우저가 미리 볼 수 없는 형식은 안내 문구와 함께 거부한다.
+
+## 3. 관계와 일관성 규칙
+
+```
+Workspace 1 ─ * Product
+Product 1 ─ * Deadline        (Deadline.caseId로 ServiceCase에 선택 연결)
+Product 1 ─ * ServiceCase 1 ─ * TimelineEvent(caseId)
+Product 1 ─ * TimelineEvent
+Product 1 ─ * Attachment (caseId 선택) 1 ─ 1 StoredFile
+```
+
+| 동작 | 처리 (모두 단일 IndexedDB 트랜잭션) |
+|---|---|
+| 제품 삭제 | 제품의 일정·관리 건·이벤트·첨부·파일을 함께 삭제. 삭제 전 개수를 보여 주고 확인을 받음 |
+| 관리 건 삭제 | 건의 이벤트와 후속 일정(caseId)을 삭제. **첨부 파일은 제품에 남기고** 연결만 해제(증빙 보존) |
+| 일정 삭제 | 해당 일정의 이벤트(deadlineId) 삭제 |
+| 첨부 삭제 | 파일·메타데이터·`ATTACHMENT_ADDED` 이벤트 삭제, 다른 이벤트의 attachmentIds에서 제거 |
+| 사용자 이벤트 삭제 | USER/CASE_NOTE 이벤트만 삭제 가능. 연결된 첨부는 보관함에 남음 |
+| 제품 상태가 반품 완료·판매·폐기로 바뀜 | 데이터 삭제 없음. 할 일·대시보드에서만 제외 |
+
+## 4. 파생 값 (저장하지 않음)
+
+- **일정 긴급도**: `DONE`/`SKIPPED`는 그대로 둔다. `OPEN`이면 오늘과 마감일의 일수 차 d로 나눈다.
+  - d < 0 `OVERDUE`(기한 지남)
+  - d = 0 `TODAY`
+  - d ≤ 유형별 임박 기준 `SOON`
+  - 그 밖 `LATER`
+- **보증 상태**: 제품의 WARRANTY_END 일정 중 가장 늦게 끝나는 것 기준.
+  - `NONE` 정보 없음
+  - `NOT_STARTED` 시작 전
+  - `ACTIVE` 보증 중
+  - `EXPIRING` 30일 이내 만료
+  - `EXPIRED` 만료
+- **관리 상태(필터용)**:
+  - 제품 상태
+  - 진행 중 관리 건 있음
+  - 기한 지난 일정 있음
+  - 7일 이내 일정 있음
+
+## 5. IndexedDB 스키마 (DB 버전 1)
+
+| DB 이름 | 용도 |
+|---|---|
+| `afterbuy` | 실제 개인 워크스페이스 |
+| `afterbuy-demo` | 샘플 체험 워크스페이스(실제 데이터와 물리적으로 분리) |
+
+| 저장소 | keyPath | 인덱스 |
+|---|---|---|
+| meta | key | — |
+| products | id | — |
+| deadlines | id | productId, caseId |
+| cases | id | productId |
+| events | id | productId, caseId |
+| attachments | id | productId, caseId |
+| files | id | — |
+
+스키마 변경 시 DB 버전을 올리고 `upgrade` 콜백에서 단계별로 마이그레이션한다.
+앱보다 새 버전의 DB를 열면 `VersionError`가 난다. 이때는 "새 버전에서 만든 데이터"라는 안내를 보여 주고 데이터는 건드리지 않는다.
+
+## 6. 백업 파일 형식 (v1)
+
+```json
+{
+  "format": "afterbuy-backup",
+  "version": 1,
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-16T09:00:00.000Z",
+  "workspace": { "id": "…", "name": "내 물건", "createdAt": "…" },
+  "counts": { "products": 3, "deadlines": 4, "cases": 1, "events": 12, "attachments": 2, "fileBytes": 183020 },
+  "checksum": { "algorithm": "SHA-256", "value": "<JSON.stringify(data)의 SHA-256>" },
+  "data": {
+    "products": [], "deadlines": [], "cases": [], "events": [], "attachments": [],
+    "files": [{ "id": "…", "mimeType": "image/jpeg", "size": 1024, "sha256": "…", "base64": "…" }]
+  }
+}
+```
+
+검증 순서:
+1. 크기 제한
+2. JSON 파싱
+3. format/version 확인
+4. 전체 체크섬 확인
+5. 레코드별 스키마 검증
+6. ID 중복 확인
+7. 참조 무결성 확인(일정·건·이벤트·첨부 → 제품, 첨부 → 파일)
+8. 파일별 SHA-256 확인
+
+하나라도 실패하면 복구하지 않는다. 문제 레코드 제외 옵션은 예외다(ARCHITECTURE §6).
+
+## 7. 설계서 이름 대응표
+
+| 설계서 | 코드 |
+|---|---|
+| product_id / product_name / brand / category | id / name / brand / category |
+| purchase_date / purchase_price / purchase_place | purchaseDate / purchasePrice / purchasePlace |
+| description / product_status / created_at / updated_at | description / status / createdAt / updatedAt |
+| deadline_id / deadline_type / due_date / completed_at | id / type / dueDate / completedDate(LocalDate) |
+| case_id / case_type / current_status | id / type / status |
+| attachment_id / file_name / file_type / file_size / file_reference | id / fileName / fileType / fileSize / fileRef |

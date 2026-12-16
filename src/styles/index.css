@@ -1,0 +1,18 @@
+@import "tailwindcss";
+
+/* 외부 폰트를 불러오지 않는다(NFR-05). Windows는 맑은 고딕, macOS/iOS는 Apple SD Gothic Neo가 쓰인다. */
+@theme {
+  --font-sans: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  --color-paper: #f5f4f0;
+  --color-ink: #1f2328;
+  --color-line: #e4e1da;
+  --color-brand-50: #eaf5f1;
+  --color-brand-100: #cfe9df;
+  --color-brand-500: #1d8a73;
+  --color-brand-600: #14715f;
+  --color-brand-700: #0e5b4c;
+  --color-brand-800: #0b4a3e;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body { background: var(--color-paper); color: var(--color-ink); }

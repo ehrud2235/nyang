@@ -1,0 +1,158 @@
+# 아키텍처 (ARCHITECTURE)
+
+기준: 설계서 §06(구성 8요소, 기술 스택, 아키텍처 원칙), §5-7(Local-First).
+
+## 1. 기술 스택 (설계서 지정)
+
+| 영역 | 선택 | 버전(착수 시점) |
+|---|---|---|
+| 언어/프레임워크 | TypeScript, React | TS 7.0, React 19.3 |
+| 빌드 | Vite | 8.4 |
+| UI | Tailwind CSS(v4, @tailwindcss/vite), Lucide Icons(lucide-react) | 4.3 / 1.93 |
+| 저장 | IndexedDB(`idb` 래퍼) | idb 8.0 |
+| PWA | Web App Manifest + Service Worker(빌드 시 생성) | — |
+| 테스트 | Vitest(+fake-indexeddb), Playwright(@playwright/test) | 5.1 / 1.63 |
+| 배포 | 정적 파일(`dist/`), 해시 라우팅이라 서버 설정 불필요 | — |
+
+백엔드·외부 API 없음. 사용자 데이터는 어떤 서버로도 전송되지 않는다.
+
+## 2. 계층 구조
+
+```
+┌──────────────────────────── Application UI (src/ui, src/app) ─────────────────────────────┐
+│ pages: Dashboard · Products · ProductForm · ProductDetail · Case · Tasks · Archive · Settings│
+│ app: 해시 라우터, WorkspaceContext(스냅샷·today·서비스 실행·오류 처리)                       │
+└───────────────────────────────▲──────────────────────────────────────────────────────────┘
+                                │ 호출(입력값) / 결과(스냅샷 갱신)
+┌───────────────────────────── Application Services (src/services) ─────────────────────────┐
+│ productService · deadlineService · caseService · attachmentService · eventService ·        │
+│ backupService — 검증 → 변경 묶음(ChangeSet) 생성 → repository.commit() 한 번에 저장         │
+└──────────────▲───────────────────────────────────────────────▲────────────────────────────┘
+               │ 순수 함수                                       │ 인터페이스
+┌──────────── Domain (src/domain, 순수 TS) ───────────┐  ┌──── Persistence (src/data) ───────┐
+│ types · labels · dates · validation · deadlines ·   │  │ Repository 인터페이스               │
+│ cases · timeline(Timeline Engine) ·                 │  │ IdbRepository(IndexedDB 구현)       │
+│ dashboard(Dashboard Aggregator) · search · files ·  │  │ workspaces(실제/체험 DB 선택)        │
+│ sha256 · backup(형식·검증)                           │  │ sampleData(체험용)                  │
+└─────────────────────────────────────────────────────┘  └─────────────────────────────────────┘
+```
+
+의존 방향은 `ui → app → services → (domain, data 인터페이스)`이다. `domain`은 React와 IndexedDB를 모른다.
+그래서 날짜, 검증, 대시보드 같은 핵심 규칙을 Node에서 단위 테스트할 수 있다(원칙: 독립적으로 테스트 가능).
+
+### 설계서 구성 요소 ↔ 모듈
+
+| 설계서 §06 | 모듈 |
+|---|---|
+| 1 Application UI | `src/ui/**`, `src/app/**` |
+| 2 Product Management | `services/productService.ts` (createProduct, updateProduct, deleteProduct, getProductDetail, searchProducts) + `domain/validation.ts` |
+| 3 Deadline Management | `services/deadlineService.ts` + `domain/deadlines.ts`, `domain/dates.ts` |
+| 4 Service Case Management | `services/caseService.ts` + `domain/cases.ts` |
+| 5 Attachment Management | `services/attachmentService.ts` + `domain/files.ts`, `domain/sha256.ts` |
+| 6 Timeline Engine | `domain/timeline.ts` + `services/eventService.ts` |
+| 7 Dashboard Aggregator | `domain/dashboard.ts` |
+| 8 Local Persistence Layer | `data/repository.ts`, `data/idbRepository.ts`, `data/workspaces.ts` |
+
+## 3. 저장소 인터페이스 (향후 동기화 대비)
+
+```ts
+interface Repository {
+  getWorkspace(): Promise<Workspace | null>
+  createWorkspace(input): Promise<Workspace>
+  loadSnapshot(): Promise<Snapshot>            // 파일 내용을 제외한 전체 레코드
+  commit(changes: ChangeSet): Promise<void>    // 여러 저장소 put/delete를 단일 트랜잭션으로
+  getFile(fileRef): Promise<Blob | null>
+  exportAll(): Promise<ExportBundle>           // 백업용: 레코드 + 파일
+  replaceAll(bundle): Promise<void>            // 전체 교체(원자적)
+  merge(bundle, plan): Promise<void>           // 병합(원자적)
+  close(): void
+}
+```
+
+- **ChangeSet** 형태는 `{ put: { products?, deadlines?, cases?, events?, attachments?, files? }, delete: { …: id[] }, meta? }`이다.
+  - 서비스는 "무엇을 바꿀지"를 순수하게 계산하고, 저장은 commit 한 번으로 끝낸다.
+  - 쓰기 도중 오류가 나면 트랜잭션 전체가 롤백되어 반쪽 저장이 생기지 않는다(원칙: 삭제·수정 일관성).
+- 쓰기가 끝나면 UI는 `loadSnapshot()`으로 다시 읽는다. 화면은 항상 "실제로 저장된 상태"를 보여 준다.
+- 개인 데이터는 수백~수천 건 규모라 전체 스냅샷 재조회 비용이 작다.
+- 동기화 백엔드를 붙일 때는 같은 인터페이스의 원격/하이브리드 구현을 추가한다. UI와 서비스는 그대로 둔다.
+
+## 4. 화면 구조와 라우팅
+
+- 해시 라우팅을 쓴다(`#/`, `#/products`, `#/products/new`, `#/products/:id`, `#/products/:id/edit`, `#/cases/:id`, `#/tasks`, `#/archive`, `#/settings`).
+  - 정적 호스팅에서 서버 리라이트 없이 새로고침과 딥링크가 동작한다.
+  - 의존성 없는 소형 라우터(`app/router.ts`)를 쓴다.
+- `WorkspaceContext`가 하는 일:
+  - 앱 시작 시 워크스페이스 존재 여부를 확인하고, 없으면 시작 화면(워크스페이스 만들기 / 백업에서 복구 / 샘플 체험)을 띄운다.
+  - 서비스 실행 래퍼 `run()`이 오류를 사용자 문구로 바꾸고 토스트로 알린다.
+  - `today`(지역 날짜)를 1분마다, 그리고 탭 복귀 시 갱신한다. 자정을 넘기면 D-day가 바뀐다.
+
+## 5. 저장·파일 처리
+
+- IndexedDB `afterbuy` DB(체험 모드는 `afterbuy-demo`)를 쓴다. 스키마는 DATA_MODEL §5에 있다.
+- 파일은 `files` 저장소에 Blob으로 저장한다. 첨부 메타데이터와 분리돼 있어 목록 조회가 가볍다.
+- 업로드 검증 순서:
+  1. 개수(한 번에 10개)
+  2. 크기(1 byte ~ 20 MB)
+  3. 확장자 허용 목록
+  4. 시그니처(magic bytes)와 확장자 일치
+  5. 저장 공간 여유(`navigator.storage.estimate`)
+  6. SHA-256 계산(같은 제품의 동일 파일이면 중복 경고)
+- 미리보기:
+  - 이미지는 화면 안 미리보기, PDF는 새 탭(Blob URL)으로 연다.
+  - 문서는 원래 파일명으로 내려받는다.
+- 저장 공간이 부족하면(`QuotaExceededError`) 트랜잭션이 롤백되고 "저장 공간 부족" 안내가 뜬다(RISK-02).
+- 워크스페이스를 만들 때 `navigator.storage.persist()`를 요청한다. 결과는 설정 화면에 표시한다(RISK-01).
+
+## 6. 백업·복구 파이프라인
+
+**내보내기:** `exportAll()` → 파일을 base64로 변환하고 파일별 SHA-256을 붙인다 → `data`의 SHA-256 체크섬을 계산한다 → `afterbuy-backup-YYYYMMDD-HHmm.json`으로 다운로드한다.
+
+**가져오기**(설정 화면과 첫 화면 모두에서 가능):
+1. 파일을 읽고 검사한다(DATA_MODEL §6 순서). 결과 요약(백업 날짜, 개수, 용량, 문제 목록)을 보여 준다.
+2. 방식을 고른다.
+   - **전체 교체:** 현재 데이터를 지우고 백업으로 바꾼다. 실행 전에 현재 데이터 백업 받기를 권한다.
+   - **합치기:** 새 레코드를 추가한다. 같은 ID가 내용까지 같으면 중복으로 건너뛰고, 내용이 다르면 `updatedAt`이 더 최근인 쪽을 남긴다.
+3. 모든 쓰기를 **단일 readwrite 트랜잭션**으로 실행한다. Blob 변환처럼 IndexedDB 밖의 비동기 작업은 트랜잭션 전에 끝낸다(트랜잭션 자동 커밋 방지). 실패하면 롤백되어 기존 데이터가 그대로다.
+4. 체크섬이 맞는 파일 안에 스키마 오류 레코드가 있는 경우(구버전·수동 편집 등):
+   - 사용자가 "문제 항목 제외 후 복구"를 고를 수 있다.
+   - 제외한 제품에 딸린 레코드도 함께 제외한다.
+
+## 7. PWA
+
+- 빌드할 때 Vite 플러그인(`vite.config.ts`의 소형 플러그인)이 `sw.js`를 만든다. 빌드 산출물 목록으로 앱 셸을 미리 캐시하고, 버전은 산출물 해시로 정한다.
+- 캐시 전략:
+  - 내비게이션: 네트워크 우선, 실패하면 캐시된 `index.html`.
+  - 해시된 정적 자산: 캐시 우선.
+- 새 버전이 설치되면 화면 위에 "새 버전 적용" 배너를 띄운다. 사용자가 눌렀을 때만 교체한다(입력 중인 폼 보호).
+- SW는 프로덕션 빌드와 보안 컨텍스트(https, localhost)에서만 등록한다.
+
+## 8. 보안·개인정보
+
+- 데이터는 브라우저 IndexedDB에 **암호화되지 않은 상태로** 저장된다. 첫 화면과 설정 화면에서 이 사실을 알린다.
+  - 카드번호, 계좌, 비밀번호 같은 결제·민감 정보는 저장하지 말라고 안내한다(설계서 5-7).
+- 백업 파일도 평문 JSON이다. 보관 위치에 주의하라고 안내한다.
+- 사용자 입력은 React 텍스트 노드로만 렌더링하고 `dangerouslySetInnerHTML`은 쓰지 않는다. 파일 이름은 표시 전에 길이를 제한한다.
+- 비보안 컨텍스트(예: `http://192.168.x.x`로 휴대폰 접속)에서는 `crypto.subtle`과 `randomUUID`가 없다. 그래서 SHA-256 자체 구현과 `getRandomValues` 기반 ID로 대체한다.
+
+## 9. 실행·배포 환경
+
+- 개발: `npm run dev`. 확인용 빌드: `npm run build` → `npm run preview`.
+  - 둘 다 **고정 포트 5180**(strictPort)을 쓴다.
+  - IndexedDB는 출처(프로토콜+호스트+포트)별로 분리된다. 포트가 바뀌면 데이터가 "사라진 것처럼" 보이는 사고를 막기 위해서다.
+- Windows: `start-windows.cmd`를 두 번 클릭하면 설치(최초 1회), 빌드, 미리보기 서버 실행, 브라우저 열기까지 진행된다. 항상 `http://localhost:5180`으로 접속한다.
+- 정적 호스팅: `dist/`를 그대로 올린다(상대 경로 base `./`).
+
+## 10. 위험 분석
+
+| ID | 위험 | 영향 | 대응 |
+|---|---|---|---|
+| RISK-01 | 브라우저 데이터 삭제·저장소 정리 | 전체 데이터 손실 | 백업/복구, 백업 권장 알림(대시보드), persist() 요청, 안내 문구 |
+| RISK-02 | 대용량 파일로 저장 공간 초과 | 저장 실패 | 20 MB 제한, 허용 형식 제한, 용량 사전 확인, Quota 오류 안내 |
+| RISK-03 | 날짜 해석 오류(UTC 파싱, 자정 경계) | 잘못된 D-day | LocalDate 문자열, epoch-day 연산, 여러 시간대 단위 테스트, 시스템이 기한을 만들지 않음 |
+| RISK-04 | 브라우저 알림 한계 | 알림 누락 | 대시보드·관리 센터 표시가 기본, 알림은 MVP 제외 |
+| RISK-05 | 동기화 확장 비용 | 재작성 | Repository 인터페이스 분리, 명확한 데이터 모델 |
+| RISK-06 | 포트·주소 변경으로 다른 출처 | 데이터가 안 보임 | 고정 포트 5180, README·설정 화면 안내 |
+| RISK-07 | 복구 중 오류 | 데이터 반쪽 손상 | 사전 전체 검증 + 단일 트랜잭션 + 사전 백업 권장 |
+| RISK-08 | 여러 탭 동시 사용 | 오래된 화면 | 탭 복귀 시 스냅샷 재조회, DB 버전 변경 시 안내 |
+| RISK-09 | 서비스워커 캐시로 구버전 고착 | 수정 미반영 | 해시 기반 버전, 업데이트 배너, 개발 모드에서는 SW 미사용 |
+| RISK-10 | 체험 데이터와 실제 데이터 혼동 | 실제 데이터 오염 | 별도 DB, 상시 배너, 체험 종료 시 삭제 |
