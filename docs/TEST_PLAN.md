@@ -52,14 +52,14 @@
 | UT-VAL | `validation.test.ts` | 제품·일정·관리 건·사건 입력: 필수값, 길이, 금액(음수·소수·문자·콤마), 미래 구매일, 시작>종료 |
 | UT-DL | `deadlines.test.ts` | 긴급도(유형별 임박 기준), 보증 상태 5종, 완료/건너뜀 |
 | UT-CASE | `cases.test.ts` | 상태 전이, 종료·재개 시 closedDate |
-| UT-TL | `timeline.test.ts` | 정렬(날짜→생성시각), 구매 파생, 필터 |
-| UT-DASH | `dashboard.test.ts` | 우선순위, 중복 제거, 비활성 제품 제외, 완료 영역, 백업 권장 |
-| UT-SRCH | `search.test.ts` | 이름·구매처·이력 검색, 한글·대소문자, 필터 조합, 정렬 |
+| UT-TL | `timeline-search.test.ts` | 정렬(날짜→생성시각), 구매 파생, 필터 |
+| UT-DASH | `timeline-search.test.ts`(P1 기초), `dashboard.test.ts`(P2~) | 우선순위, 중복 제거, 비활성 제품 제외, 완료 영역, 백업 권장 |
+| UT-SRCH | `timeline-search.test.ts`(P1 기초), `search.test.ts`(P6) | 이름·구매처·이력 검색, 한글·대소문자, 필터 조합, 정렬 |
 | UT-FILE | `files.test.ts` | 시그니처 감지(JPEG/PNG/GIF/WebP/PDF/ZIP계열/OLE/TXT), 확장자 불일치, 0바이트, 20MB 초과, HEIC 거부 |
 | UT-HASH | `sha256.test.ts` | 표준 벡터, 자체 구현=WebCrypto |
 | UT-BK | `backup.test.ts` | 생성·검사, 체크섬 변조, 잘린 JSON, 다른 형식, 중복 ID, 누락 참조, 파일 해시 불일치, 교체/합치기 결과 |
 | UT-REPO | `repository.test.ts` | commit 원자성(중간 실패 시 롤백), 연쇄 삭제, DB 닫고 다시 열어도 유지, replaceAll 실패 롤백 |
-| UT-SVC | `services.test.ts` | createProduct/updateProduct/deleteProduct, 일정·건·첨부 서비스, 이벤트 생성 |
+| UT-SVC | `productService.test.ts`(UT-SVC-P), 이후 서비스별 파일 | createProduct/updateProduct/deleteProduct, 일정·건·첨부 서비스, 이벤트 생성 |
 
 ## 5. 추가 E2E
 
@@ -67,7 +67,7 @@
 |---|---|
 | E2E-W01 | 첫 접속 → 워크스페이스 생성 → 빈 대시보드 안내 |
 | E2E-V01 | 잘못된 입력(빈 제품명, 미래 구매일, 음수 가격) 오류 표시와 저장 차단 |
-| E2E-M01 | 모바일(Pixel 7 에뮬레이션): 등록·상세·상태 변경·첨부, 가로 스크롤 없음 |
+| E2E-M01 | 모바일(Pixel 7 에뮬레이션, `*.mobile.spec.ts`): 등록·상세·상태 변경·첨부, 가로 스크롤 없음(스크롤 폭을 기기 폭과 비교). P1에서 `core.mobile.spec.ts`로 등록·수정 부분을 먼저 검증 |
 | E2E-D01 | 체험 모드: 샘플 표시·배너, 종료 후 실제 데이터 무변경 |
 | E2E-B02 | 손상·변조 백업 거부, 기존 데이터 유지 |
 

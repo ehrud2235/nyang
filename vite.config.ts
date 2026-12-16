@@ -12,6 +12,8 @@ export default defineConfig({
   preview: { port: PORT, strictPort: true },
   test: {
     environment: 'node',
+    // 시간대 테스트가 process.env.TZ를 바꾸므로 파일마다 별도 프로세스에서 실행한다.
+    pool: 'forks',
     include: ['tests/unit/**/*.test.ts'],
     setupFiles: ['tests/unit/setup.ts'],
   },
