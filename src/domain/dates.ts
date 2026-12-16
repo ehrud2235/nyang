@@ -89,6 +89,11 @@ export function nowTimestamp(now: Date = new Date()): Timestamp {
   return now.toISOString()
 }
 
+/** 한 번의 저장에서 사건을 여러 개 만들 때 입력 순서를 보존하기 위해 ms 단위로 늦춘 시각 */
+export function offsetTimestamp(ts: Timestamp, ms: number): Timestamp {
+  return ms === 0 ? ts : new Date(Date.parse(ts) + ms).toISOString()
+}
+
 /** 기록 시각(UTC)을 사용자 지역 날짜로 */
 export function localDateOfTimestamp(ts: Timestamp): LocalDate {
   return localDateOf(new Date(ts))

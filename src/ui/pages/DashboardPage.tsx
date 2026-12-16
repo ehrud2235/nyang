@@ -1,11 +1,15 @@
-import { Activity, FileText, PackageOpen, Plus } from 'lucide-react'
+import { Activity, CalendarRange, CheckCheck, FileText, PackageOpen, Plus, Siren, Sparkles } from 'lucide-react'
 import { useMemo } from 'react'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
 import { buildDashboard } from '../../domain/dashboard'
-import { formatDate, localDateOfTimestamp, relativeDayLabel } from '../../domain/dates'
+import { dDayLabel, formatDate, localDateOfTimestamp, relativeDayLabel } from '../../domain/dates'
+import { summarizeProducts } from '../../domain/deadlines'
+import { DEADLINE_TYPE_LABEL } from '../../domain/labels'
 import { LinkButton } from '../components/Button'
+import { TaskRow, WarrantyBadge } from '../components/deadlines'
 import { Card, PageHeader, SectionCard } from '../components/display'
 import { ProductRow, productHref } from '../components/ProductCard'
+import { useDeadlineActions } from '../dialogs/deadlineDialogs'
 
 function FirstRun() {
   const steps = [
@@ -49,7 +53,9 @@ function FirstRun() {
 export function DashboardPage() {
   const snap = useSnapshot()
   const { today } = useWorkspace()
-  const d = useMemo(() => buildDashboard(snap), [snap])
+  const d = useMemo(() => buildDashboard(snap, today), [snap, today])
+  const summaries = useMemo(() => summarizeProducts(snap, today), [snap, today])
+  const actions = useDeadlineActions()
 
   return (
     <>
@@ -75,34 +81,107 @@ export function DashboardPage() {
       {d.totalProducts === 0 ? (
         <FirstRun />
       ) : (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <SectionCard title="최근 등록한 물건" icon={<FileText className="size-4 text-stone-400" aria-hidden />} actions={<a href="#/products" className="text-sm font-semibold text-brand-700 hover:underline">전체 보기</a>}>
-            <div className="-mx-5 -mb-5 divide-y divide-line border-t border-line">
-              {d.recentProducts.map((p) => (
-                <ProductRow key={p.id} product={p} />
-              ))}
-            </div>
+        <div className="space-y-5">
+          <SectionCard
+            title="지금 처리할 일"
+            icon={<Siren className="size-5 text-red-600" aria-hidden />}
+            description="기한이 지났거나 곧 다가오는 일입니다. 기한이 지난 일부터 보여 줍니다."
+            actions={
+              <a href="#/tasks" className="text-sm font-semibold text-brand-700 hover:underline">
+                관리 센터
+              </a>
+            }
+          >
+            {d.urgent.length > 0 ? (
+              <ul className="-my-3 divide-y divide-line" data-testid="urgent-tasks">
+                {d.urgent.map((t) => (
+                  <TaskRow key={t.deadline.id} item={t} today={today} actions={actions} />
+                ))}
+              </ul>
+            ) : (
+              <div className="flex items-start gap-3 rounded-xl bg-emerald-50/60 p-4" data-testid="no-urgent">
+                <Sparkles className="mt-0.5 size-5 shrink-0 text-emerald-600" aria-hidden />
+                <div className="text-[15px]">
+                  <p className="font-semibold">급한 일이 없어요</p>
+                  {d.next ? (
+                    <p className="mt-0.5 text-sm text-stone-600">
+                      다음 일정: {DEADLINE_TYPE_LABEL[d.next.deadline.type]} ·{' '}
+                      <a href={productHref(d.next.product.id)} className="font-semibold hover:underline">
+                        {d.next.product.name}
+                      </a>{' '}
+                      · {formatDate(d.next.deadline.dueDate)} ({dDayLabel(d.next.daysLeft)})
+                    </p>
+                  ) : (
+                    d.upcoming.length === 0 && (
+                      <p className="mt-0.5 text-sm text-stone-600">반품 마감일이나 보증 기간을 등록하면 다가올 때 여기에 알려 드립니다.</p>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
+            {d.hiddenInactive > 0 && (
+              <p className="mt-3 text-[13px] text-stone-500">반품 완료·판매·폐기한 물건의 일정 {d.hiddenInactive}개는 표시하지 않습니다.</p>
+            )}
           </SectionCard>
-          <SectionCard title="최근 활동" icon={<Activity className="size-4 text-stone-400" aria-hidden />}>
-            <ul className="space-y-3" data-testid="recent-activity">
-              {d.recentActivity.map((e) => (
-                <li key={e.id} className="flex items-start justify-between gap-3 text-sm">
-                  <span className="min-w-0">
-                    <a href={productHref(e.productId)} className="font-semibold hover:text-brand-700">
-                      {e.productName}
-                    </a>
-                    <span className="text-stone-700"> · {e.title}</span>
-                    {e.type !== 'PRODUCT_CREATED' && e.description && (
-                      <span className="block truncate text-[13px] text-stone-500">{e.description.split('\n').join(' / ')}</span>
-                    )}
-                  </span>
-                  <span className="shrink-0 text-stone-400">{relativeDayLabel(today, localDateOfTimestamp(e.createdAt))}</span>
-                </li>
-              ))}
-            </ul>
-          </SectionCard>
+
+          {d.upcoming.length > 0 && (
+            <SectionCard title="다가오는 일정" icon={<CalendarRange className="size-5 text-brand-600" aria-hidden />} description="30일 안에 있는 일정입니다.">
+              <ul className="-my-3 divide-y divide-line" data-testid="upcoming-tasks">
+                {d.upcoming.map((t) => (
+                  <TaskRow key={t.deadline.id} item={t} today={today} actions={actions} />
+                ))}
+              </ul>
+            </SectionCard>
+          )}
+
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+            <SectionCard title="최근 등록한 물건" icon={<FileText className="size-4 text-stone-400" aria-hidden />} actions={<a href="#/products" className="text-sm font-semibold text-brand-700 hover:underline">전체 보기</a>}>
+              <div className="-mx-5 -mb-5 divide-y divide-line border-t border-line">
+                {d.recentProducts.map((p) => {
+                  const w = summaries.get(p.id)?.warranty
+                  return <ProductRow key={p.id} product={p} extra={w && <WarrantyBadge info={w} />} />
+                })}
+              </div>
+            </SectionCard>
+            <SectionCard title="최근 활동" icon={<Activity className="size-4 text-stone-400" aria-hidden />}>
+              <ul className="space-y-3" data-testid="recent-activity">
+                {d.recentActivity.map((e) => (
+                  <li key={e.id} className="flex items-start justify-between gap-3 text-sm">
+                    <span className="min-w-0">
+                      <a href={productHref(e.productId)} className="font-semibold hover:text-brand-700">
+                        {e.productName}
+                      </a>
+                      <span className="text-stone-700"> · {e.title}</span>
+                      {e.type !== 'PRODUCT_CREATED' && e.description && (
+                        <span className="block truncate text-[13px] text-stone-500">{e.description.split('\n').join(' / ')}</span>
+                      )}
+                    </span>
+                    <span className="shrink-0 text-stone-400">{relativeDayLabel(today, localDateOfTimestamp(e.createdAt))}</span>
+                  </li>
+                ))}
+              </ul>
+            </SectionCard>
+          </div>
+
+          {d.recentlyDone.length > 0 && (
+            <details className="group rounded-2xl border border-line bg-white" data-testid="recently-done">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 font-bold">
+                <CheckCheck className="size-5 text-emerald-600" aria-hidden />
+                완료된 작업
+                <span className="text-sm font-normal text-stone-500">최근 {14}일 · {d.recentlyDone.length}개</span>
+                <span className="ml-auto text-sm font-semibold text-brand-700 group-open:hidden">펼치기</span>
+                <span className="ml-auto hidden text-sm font-semibold text-brand-700 group-open:inline">접기</span>
+              </summary>
+              <ul className="divide-y divide-line px-5 pb-2">
+                {d.recentlyDone.map((t) => (
+                  <TaskRow key={t.deadline.id} item={t} today={today} actions={actions} />
+                ))}
+              </ul>
+            </details>
+          )}
         </div>
       )}
+      {actions.dialogs}
     </>
   )
 }

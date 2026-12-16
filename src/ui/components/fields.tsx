@@ -12,7 +12,7 @@ interface FieldProps {
   hint?: ReactNode
   error?: string
   className?: string
-  children: (props: { id: string; 'aria-invalid': boolean; 'aria-describedby'?: string; className: string }) => ReactNode
+  children: (props: { id: string; 'aria-invalid': boolean; 'aria-required'?: boolean; 'aria-describedby'?: string; className: string }) => ReactNode
 }
 
 /** 레이블·도움말·오류를 묶는 공통 필드. 오류는 텍스트로 표시하고 aria로 연결한다. */
@@ -25,9 +25,13 @@ export function Field({ label, name, required, hint, error, className = '', chil
     <div className={`flex min-w-0 flex-col gap-1.5 ${className}`} data-field={name}>
       <label htmlFor={id} className="text-sm font-semibold text-stone-700">
         {label}
-        {required && <span className="ml-1 text-red-600">*</span>}
+        {required && (
+          <span className="ml-1 text-red-600" aria-hidden="true">
+            *
+          </span>
+        )}
       </label>
-      {children({ id, 'aria-invalid': !!error, 'aria-describedby': describedBy, className: `${INPUT} ${error ? BAD : OK}` })}
+      {children({ id, 'aria-invalid': !!error, 'aria-required': required || undefined, 'aria-describedby': describedBy, className: `${INPUT} ${error ? BAD : OK}` })}
       {error && (
         <p id={errId} className="text-sm text-red-700">
           {error}

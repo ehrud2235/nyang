@@ -41,6 +41,9 @@ function activeKey(route: Route): NavItem['key'] | 'settings' | null {
   }
 }
 
+/** 메뉴 배지 숫자를 화면 낭독기가 읽을 이름 */
+const BADGE_LABEL: Partial<Record<NavItem['key'], string>> = { tasks: '급한 일' }
+
 export function Shell({ route, children, badges = {}, banner }: { route: Route; children: ReactNode; badges?: Partial<Record<NavItem['key'], number>>; banner?: ReactNode }) {
   const { snapshot } = useWorkspace()
   const active = activeKey(route)
@@ -68,7 +71,12 @@ export function Shell({ route, children, badges = {}, banner }: { route: Route; 
             >
               <Icon className="size-5" aria-hidden />
               <span className="flex-1">{label}</span>
-              {!!badges[key] && <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white">{badges[key]}</span>}
+              {!!badges[key] && (
+                <span className="rounded-full bg-red-600 px-2 py-0.5 text-xs font-bold text-white" data-testid={`nav-badge-${key}`}>
+                  <span aria-hidden>{badges[key]}</span>
+                  <span className="sr-only">{BADGE_LABEL[key]} {badges[key]}개</span>
+                </span>
+              )}
             </a>
           ))}
         </nav>
@@ -119,7 +127,10 @@ export function Shell({ route, children, badges = {}, banner }: { route: Route; 
                 <item.Icon className="size-5" aria-hidden />
                 {item.label}
                 {!!badges[item.key] && (
-                  <span className="absolute right-[22%] top-1.5 min-w-4 rounded-full bg-red-600 px-1 text-[10px] leading-4 text-white">{badges[item.key]}</span>
+                  <span className="absolute right-[22%] top-1.5 min-w-4 rounded-full bg-red-600 px-1 text-[10px] leading-4 text-white" data-testid={`nav-badge-${item.key}`}>
+                    <span aria-hidden>{badges[item.key]}</span>
+                    <span className="sr-only">{BADGE_LABEL[item.key]} {badges[item.key]}개</span>
+                  </span>
                 )}
               </a>
             ),

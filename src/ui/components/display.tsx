@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 
 export type Tone = 'neutral' | 'brand' | 'red' | 'amber' | 'green' | 'blue' | 'gray'
 const TONE: Record<Tone, string> = {
@@ -19,9 +19,9 @@ export function Badge({ tone = 'neutral', children, className = '' }: { tone?: T
   )
 }
 
-export function Card({ children, className = '', id }: { children: ReactNode; className?: string; id?: string }) {
+export function Card({ children, className = '', id, labelledBy }: { children: ReactNode; className?: string; id?: string; labelledBy?: string }) {
   return (
-    <section id={id} className={`min-w-0 rounded-2xl border border-line bg-white ${className}`}>
+    <section id={id} aria-labelledby={labelledBy} className={`min-w-0 rounded-2xl border border-line bg-white ${className}`}>
       {children}
     </section>
   )
@@ -42,11 +42,13 @@ export function SectionCard({
   id?: string
   description?: ReactNode
 }) {
+  // 제목으로 이름 붙인 구역: 화면 낭독기에서 구역 단위로 이동할 수 있다
+  const headingId = useId()
   return (
-    <Card id={id} className="scroll-mt-24">
+    <Card id={id} className="scroll-mt-24" labelledBy={headingId}>
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-base font-bold">
+          <h2 id={headingId} className="flex items-center gap-2 text-base font-bold">
             {icon}
             {title}
           </h2>

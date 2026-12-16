@@ -1,26 +1,51 @@
 // Dashboard Aggregator (설계서 5-6)
-// 우선순위: 1 기한 지난 미완료 → 2 임박 → 3 진행 중 관리 건 → 4 예정 유지보수 → 5 최근 등록
-import { ACTIVE_PRODUCT_STATUSES } from './types'
-import type { Product, Snapshot, TimelineEvent } from './types'
+// 우선순위: 1 기한 지난 미완료 → 2 임박 → 3 진행 중 관리 건(Phase 3) → 4 예정 일정 → 5 최근 등록. 완료는 별도 영역.
+import { addDays } from './dates'
+import { RECENT_DONE_DAYS, UPCOMING_DAYS, completedTasks, hiddenInactiveCount, isActiveProduct, isUrgent, openTasks, type TaskItem } from './deadlines'
+import type { LocalDate, Product, Snapshot, TimelineEvent } from './types'
 
 export interface DashboardData {
   totalProducts: number
   activeProducts: number
+  /** 지금 처리할 일: 기한 지남 → 오늘 → 임박 (마감일 순) */
+  urgent: TaskItem[]
+  /** 다가오는 일정: 임박 기준 밖이지만 30일 이내 */
+  upcoming: TaskItem[]
+  /** 30일 안에 할 일이 없을 때 보여 줄 가장 가까운 다음 일정 */
+  next: TaskItem | null
+  /** 최근 14일 안에 처리(완료·건너뜀)한 일정 */
+  recentlyDone: TaskItem[]
+  /** 반품 완료·판매·폐기 제품이라 표시하지 않은 일정 수 */
+  hiddenInactive: number
   recentProducts: Product[]
   recentActivity: (TimelineEvent & { productName: string })[]
 }
 
-export function buildDashboard(snapshot: Snapshot): DashboardData {
+export function buildDashboard(snapshot: Snapshot, today: LocalDate): DashboardData {
   const names = new Map(snapshot.products.map((p) => [p.id, p.name]))
+  const open = openTasks(snapshot, today)
+  const urgent = open.filter(isUrgent)
+  const upcoming = open.filter((t) => !isUrgent(t) && t.daysLeft <= UPCOMING_DAYS)
+  const later = open.filter((t) => t.daysLeft > UPCOMING_DAYS)
   const recentProducts = [...snapshot.products].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5)
   const recentActivity = [...snapshot.events]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 6)
+    .slice(0, 5)
     .map((e) => ({ ...e, productName: names.get(e.productId) ?? '(삭제된 제품)' }))
   return {
     totalProducts: snapshot.products.length,
-    activeProducts: snapshot.products.filter((p) => ACTIVE_PRODUCT_STATUSES.includes(p.status)).length,
+    activeProducts: snapshot.products.filter(isActiveProduct).length,
+    urgent,
+    upcoming,
+    next: urgent.length === 0 && upcoming.length === 0 ? (later[0] ?? null) : null,
+    recentlyDone: completedTasks(snapshot, today, addDays(today, -RECENT_DONE_DAYS)),
+    hiddenInactive: hiddenInactiveCount(snapshot),
     recentProducts,
     recentActivity,
   }
+}
+
+/** 메뉴 배지: 지금 처리할 일 개수 */
+export function urgentCount(snapshot: Snapshot, today: LocalDate): number {
+  return openTasks(snapshot, today).filter(isUrgent).length
 }

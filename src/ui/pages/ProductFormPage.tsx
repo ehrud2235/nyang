@@ -5,19 +5,37 @@ import { CATEGORY_LABEL, PRODUCT_STATUS_LABEL } from '../../domain/labels'
 import { CATEGORIES, PRODUCT_STATUSES, type Product } from '../../domain/types'
 import {
   emptyProductForm,
+  emptyRegistrationExtras,
   productToForm,
   validateProduct,
+  validateRegistration,
   type FieldErrors,
   type ProductFormValues,
+  type RegistrationExtras,
 } from '../../domain/validation'
-import { createProduct, updateProduct } from '../../services/productService'
+import { registerProduct, updateProduct } from '../../services/productService'
 import { Button, LinkButton } from '../components/Button'
 import { Card, PageHeader } from '../components/display'
 import { DateField, MoneyField, SelectField, TextAreaField, TextField, focusFirstError } from '../components/fields'
 import { toast } from '../components/toast'
 import { NotFoundPage } from './NotFoundPage'
 
-const FIELD_ORDER = ['name', 'category', 'status', 'brand', 'modelName', 'serialNumber', 'purchaseDate', 'purchasePrice', 'purchasePlace', 'description']
+const FIELD_ORDER = [
+  'name',
+  'category',
+  'status',
+  'brand',
+  'modelName',
+  'serialNumber',
+  'purchaseDate',
+  'purchasePrice',
+  'purchasePlace',
+  'description',
+  'returnDueDate',
+  'warrantyStartDate',
+  'warrantyEndDate',
+  'warrantyProvider',
+]
 
 function unique(values: string[]): string[] {
   return [...new Set(values.map((v) => v.trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ko'))
@@ -28,6 +46,7 @@ export function ProductFormPage({ productId }: { productId?: string }) {
   const { run, today } = useWorkspace()
   const existing = productId ? snap.products.find((p) => p.id === productId) : undefined
   const [values, setValues] = useState<ProductFormValues>(() => (existing ? productToForm(existing) : emptyProductForm()))
+  const [extras, setExtras] = useState<RegistrationExtras>(emptyRegistrationExtras)
   const [errors, setErrors] = useState<FieldErrors>({})
   const [saving, setSaving] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
@@ -40,6 +59,14 @@ export function ProductFormPage({ productId }: { productId?: string }) {
     setValues((s) => ({ ...s, [key]: v }))
     if (errors[key]) setErrors(({ [key]: _removed, ...rest }) => rest)
   }
+  const bindExtra = (key: keyof RegistrationExtras) => ({
+    value: extras[key],
+    onChange: (e: { target: { value: string } }) => {
+      setExtras((x) => ({ ...x, [key]: e.target.value }))
+      if (errors[key]) setErrors(({ [key]: _removed, ...rest }) => rest)
+    },
+    error: errors[key],
+  })
   const bind = (key: keyof ProductFormValues) => ({
     value: values[key],
     onChange: (e: { target: { value: string } }) => set(key)(e.target.value),
@@ -52,7 +79,7 @@ export function ProductFormPage({ productId }: { productId?: string }) {
   }
 
   const submit = async () => {
-    const check = validateProduct(values, today)
+    const check = existing ? validateProduct(values, today) : validateRegistration(values, extras, today)
     if (!check.ok) return showErrors(check.errors)
     setSaving(true)
     if (existing) {
@@ -62,7 +89,7 @@ export function ProductFormPage({ productId }: { productId?: string }) {
       toast.success(r.value.diff.length ? '변경 내용을 저장했습니다' : '변경된 내용이 없습니다')
       navigate({ name: 'product', id: existing.id }, { replace: true })
     } else {
-      const r = await run((ctx) => createProduct(ctx, values), { success: '물건을 등록했습니다' })
+      const r = await run((ctx) => registerProduct(ctx, values, extras), { success: '물건을 등록했습니다' })
       setSaving(false)
       if (!r.ok) return r.fields && showErrors(r.fields)
       navigate({ name: 'product', id: (r.value as Product).id }, { replace: true })
@@ -128,6 +155,23 @@ export function ProductFormPage({ productId }: { productId?: string }) {
             <TextAreaField label="메모" name="description" maxLength={2000} rows={3} placeholder="색상, 구성품, 주문번호 등" className="sm:col-span-2" {...bind('description')} />
           </div>
         </Card>
+
+        {existing ? (
+          <p className="rounded-xl bg-stone-50 px-4 py-3 text-sm text-stone-600">반품 마감일·보증 기간·할 일은 물건 상세 화면에서 추가하고 고칠 수 있습니다.</p>
+        ) : (
+          <Card className="p-5">
+            <h2 className="text-base font-bold">반품 마감일·보증 기간</h2>
+            <p className="mb-4 mt-1 text-[13px] leading-relaxed text-stone-500">
+              판매처·보증서에서 <strong className="font-semibold text-stone-700">직접 확인한 날짜</strong>만 입력하세요. 날짜를 계산하거나 반품·보증 가능 여부를 판단하지 않습니다. 모르면 비워 두고 나중에 추가해도 됩니다.
+            </p>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <DateField label="반품 마감일" name="returnDueDate" hint="판매자 정책 · 사용자 확인" className="sm:col-span-2" {...bindExtra('returnDueDate')} />
+              <DateField label="보증 시작일" name="warrantyStartDate" {...bindExtra('warrantyStartDate')} />
+              <DateField label="보증 종료일" name="warrantyEndDate" hint="보증 조건 · 사용자 확인" {...bindExtra('warrantyEndDate')} />
+              <TextField label="보증 제공" name="warrantyProvider" maxLength={60} autoComplete="off" placeholder="예: 제조사, 판매처, 카드사 연장 보증" className="sm:col-span-2" {...bindExtra('warrantyProvider')} />
+            </div>
+          </Card>
+        )}
 
         <datalist id="place-options">
           {places.map((p) => (

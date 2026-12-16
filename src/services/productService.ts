@@ -6,9 +6,17 @@ import { CATEGORY_LABEL, PRODUCT_FIELD_LABEL, PRODUCT_STATUS_LABEL, formatWon } 
 import { searchProducts as searchProductsInSnapshot, type ProductQuery, type ProductSearchResult } from '../domain/search'
 import { buildTimeline, type TimelineItem } from '../domain/timeline'
 import type { Attachment, Deadline, Product, ServiceCase, Snapshot, TimelineEvent } from '../domain/types'
-import { validateProduct, type ProductFields, type ProductFormValues } from '../domain/validation'
+import {
+  validateProduct,
+  validateRegistration,
+  type ProductFields,
+  type ProductFormValues,
+  type RegistrationExtras,
+} from '../domain/validation'
 import type { ChangeSet } from '../data/repository'
+import { mergeChanges } from './changes'
 import { makeEvent, type ServiceContext } from './context'
+import { planCreateDeadline } from './deadlineService'
 
 export interface ProductPlan {
   product: Product
@@ -40,6 +48,23 @@ export function planCreateProduct(ctx: ServiceContext, values: ProductFormValues
 export async function createProduct(ctx: ServiceContext, values: ProductFormValues): Promise<Product> {
   const plan = planCreateProduct(ctx, values)
   await ctx.repo.commit(plan.changes, ctx.now)
+  return plan.product
+}
+
+/**
+ * 등록 폼 저장: 제품 + (입력했다면) 반품 마감일·보증 기간을 한 트랜잭션으로 만든다.
+ * 제품·일정 입력 오류를 한 번에 모아 보여 준다.
+ */
+export async function registerProduct(ctx: ServiceContext, values: ProductFormValues, extras: RegistrationExtras): Promise<Product> {
+  const check = validateRegistration(values, extras, ctx.today)
+  if (!check.ok) throw new ValidationError(check.errors)
+  const plan = planCreateProduct(ctx, values)
+  const parts: ChangeSet[] = [plan.changes]
+  let offset = 1
+  for (const fields of [check.value.deadlines.returnDeadline, check.value.deadlines.warranty]) {
+    if (fields) parts.push(planCreateDeadline(ctx, plan.product.id, fields, { eventOffsetMs: offset++ }).changes)
+  }
+  await ctx.repo.commit(mergeChanges(...parts), ctx.now)
   return plan.product
 }
 

@@ -5,13 +5,13 @@ export const FIXED_NOW = new Date('2026-12-16T10:00:00+09:00')
 export const BASE_URL = 'http://localhost:5180'
 
 /** 기준 시각에서 시작해 실제 속도로 흐르는 시계 (기록 시각이 서로 달라야 같은 날 기록의 순서가 결정된다) */
-export async function fixClock(target: Page | BrowserContext) {
-  await target.clock.install({ time: FIXED_NOW })
+export async function fixClock(target: Page | BrowserContext, at: Date = FIXED_NOW) {
+  await target.clock.install({ time: at })
 }
 
 /** 첫 방문 → 관리 공간 만들기 → 대시보드 */
-export async function startFresh(page: Page, workspaceName = '내 물건') {
-  await fixClock(page)
+export async function startFresh(page: Page, workspaceName = '내 물건', at: Date = FIXED_NOW) {
+  await fixClock(page, at)
   await page.goto(`${BASE_URL}/#/`)
   await expect(page.getByRole('heading', { name: '내 관리 공간 만들기' })).toBeVisible()
   await page.getByLabel('공간 이름').fill(workspaceName)
@@ -29,6 +29,11 @@ export interface ProductInput {
   purchasePrice?: string
   purchasePlace?: string
   description?: string
+  /** 등록 폼의 '반품 마감일·보증 기간' 칸 */
+  returnDueDate?: string
+  warrantyStartDate?: string
+  warrantyEndDate?: string
+  warrantyProvider?: string
 }
 
 export async function fillProductForm(page: Page, p: ProductInput) {
@@ -41,6 +46,20 @@ export async function fillProductForm(page: Page, p: ProductInput) {
   if (p.purchasePrice !== undefined) await page.getByLabel('구매가격').fill(p.purchasePrice)
   if (p.purchasePlace !== undefined) await page.getByLabel('구매처').fill(p.purchasePlace)
   if (p.description !== undefined) await page.getByLabel('메모').fill(p.description)
+  if (p.returnDueDate !== undefined) await page.getByLabel('반품 마감일').fill(p.returnDueDate)
+  if (p.warrantyStartDate !== undefined) await page.getByLabel('보증 시작일').fill(p.warrantyStartDate)
+  if (p.warrantyEndDate !== undefined) await page.getByLabel('보증 종료일').fill(p.warrantyEndDate)
+  if (p.warrantyProvider !== undefined) await page.getByLabel('보증 제공').fill(p.warrantyProvider)
+}
+
+/** 알림(토스트) */
+export function toast(page: Page, text: string) {
+  return page.getByRole('status').filter({ hasText: text })
+}
+
+/** 타임라인 항목 종류 (화면 순서) */
+export function timelineTypes(page: Page) {
+  return page.locator('[data-testid="timeline"] li').evaluateAll((els) => els.map((e) => e.getAttribute('data-type')))
 }
 
 /** 등록 화면에서 입력하고 저장 → 상세 화면 */

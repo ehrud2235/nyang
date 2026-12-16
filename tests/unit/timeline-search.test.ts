@@ -1,24 +1,8 @@
-// UT-TL: 타임라인 정렬 / UT-SRCH: 제품 검색 (Phase 1 범위)
+// UT-TL: 타임라인 정렬 / UT-SRCH: 제품 검색 (Phase 1 범위). 대시보드는 dashboard.test.ts
 import { describe, expect, it } from 'vitest'
-import { buildDashboard } from '../../src/domain/dashboard'
 import { searchProducts } from '../../src/domain/search'
 import { buildTimeline } from '../../src/domain/timeline'
-import type { Snapshot } from '../../src/domain/types'
-import { NOW, TODAY, event, product } from './helpers'
-
-function snapshotOf(partial: Partial<Snapshot>): Snapshot {
-  return {
-    workspace: { id: 'w', name: '테스트', kind: 'PERSONAL', schemaVersion: 1, createdAt: NOW },
-    products: [],
-    deadlines: [],
-    cases: [],
-    events: [],
-    attachments: [],
-    activity: { lastModifiedAt: null },
-    backup: { lastBackupAt: null, lastRestoreAt: null },
-    ...partial,
-  }
-}
+import { TODAY, event, product, snapshotOf } from './helpers'
 
 describe('UT-TL-01 타임라인', () => {
   const p = product({ purchaseDate: '2026-12-08' })
@@ -61,21 +45,5 @@ describe('UT-SRCH-01 제품 검색', () => {
   it('정렬: 구매일 최신순(없으면 뒤), 이름순', () => {
     expect(searchProducts(snap, { sort: 'purchaseDate' }, TODAY).map((r) => r.product.name)).toEqual(['무선 이어폰', '기계식 키보드', '공기청정기'])
     expect(searchProducts(snap, { sort: 'name' }, TODAY).map((r) => r.product.name)).toEqual(['공기청정기', '기계식 키보드', '무선 이어폰'])
-  })
-})
-
-describe('UT-DASH-01 대시보드(Phase 1 범위)', () => {
-  it('최근 등록 물건과 최근 활동', () => {
-    const p1 = product({ name: '이어폰', createdAt: '2026-12-08T00:00:00.000Z' })
-    const p2 = product({ name: '키보드', createdAt: '2026-12-10T00:00:00.000Z', status: 'SOLD' })
-    const snap = snapshotOf({
-      products: [p1, p2],
-      events: [event(p1.id, { title: '등록', createdAt: '2026-12-08T00:00:00.000Z' }), event(p2.id, { title: '수정', createdAt: '2026-12-11T00:00:00.000Z' })],
-    })
-    const d = buildDashboard(snap)
-    expect(d.totalProducts).toBe(2)
-    expect(d.activeProducts).toBe(1)
-    expect(d.recentProducts.map((p) => p.name)).toEqual(['키보드', '이어폰'])
-    expect(d.recentActivity.map((a) => `${a.productName}:${a.title}`)).toEqual(['키보드:수정', '이어폰:등록'])
   })
 })

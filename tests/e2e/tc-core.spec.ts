@@ -114,7 +114,7 @@ test('삭제: 연결 데이터 안내 후 확인해야 지워지고, 취소하�
 
   await page.getByRole('button', { name: '삭제' }).click()
   await page.getByRole('dialog').getByRole('button', { name: '삭제' }).click()
-  await expect(page.getByRole('status').filter({ hasText: "'무선 이어폰'을(를) 삭제했습니다" })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: "'무선 이어폰'을 삭제했습니다" })).toBeVisible()
   await expect(page.getByText('아직 등록한 물건이 없어요')).toBeVisible()
 
   // 삭제 후 뒤로 가기는 삭제된 화면이 아니라 그 전 화면으로 간다 (기록을 교체하므로)

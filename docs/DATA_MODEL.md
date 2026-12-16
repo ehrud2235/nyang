@@ -119,8 +119,8 @@
 | `PRODUCT_CREATED` | 제품 등록 (date = 등록한 날) |
 | `PRODUCT_UPDATED` | 제품 정보 수정 (변경 항목 기록) |
 | `PURCHASE_REGISTERED` | **저장하지 않음.** 구매일로부터 타임라인 엔진이 파생한다(구매일 변경 시 자동 일치) |
-| `DEADLINE_CREATED` / `DEADLINE_UPDATED` | 일정 등록 / 마감일 변경 |
-| `DEADLINE_COMPLETED` | 일정 완료·건너뜀 (`data.status`) |
+| `DEADLINE_CREATED` / `DEADLINE_UPDATED` | 일정 등록 / 일정 수정(바뀐 항목을 설명에 기록)·처리 취소("다시 열기") |
+| `DEADLINE_COMPLETED` | 일정 완료·건너뜀. date = 사용자가 고른 처리 날짜(오늘 이후 불가), `data = { status, note }`. **처리 메모는 일정의 note를 바꾸지 않고 이 기록에 남긴다**(Phase 2, DEC-28) |
 | `MAINTENANCE_COMPLETED` | 유지보수 완료 (`data.cost`, 다음 예정일) |
 | `CASE_OPENED` / `CASE_STATUS_CHANGED` / `CASE_NOTE` | 관리 건 생성 / 상태 변경 / 상담·처리 기록 |
 | `ATTACHMENT_ADDED` | 증빙 파일 추가 |
@@ -173,12 +173,17 @@ Product 1 ─ * Attachment (caseId 선택) 1 ─ 1 StoredFile
   - d = 0 `TODAY`
   - d ≤ 유형별 임박 기준 `SOON`
   - 그 밖 `LATER`
-- **보증 상태**: 제품의 WARRANTY_END 일정 중 가장 늦게 끝나는 것 기준.
-  - `NONE` 정보 없음
-  - `NOT_STARTED` 시작 전
-  - `ACTIVE` 보증 중
-  - `EXPIRING` 30일 이내 만료
-  - `EXPIRED` 만료
+- **남은 일수** d = dueDate − 오늘. 오늘은 사용자 기기의 지역 날짜이고, 달력 일수로 센다(시각·서머타임 무관). 화면은 1분마다, 그리고 창이 다시 보일 때 오늘을 다시 확인한다.
+- **보증 상태** (Phase 2에서 규칙을 구체화, DEC-26): 제품의 WARRANTY_END 일정의 **기간만** 본다. 확인함·알림 끔 같은 처리 상태는 보증 상태에 영향을 주지 않는다.
+  - 오늘을 포함하는 보증(시작일 ≤ 오늘 ≤ 종료일, 시작일이 없으면 처음부터)이 있으면 그중 가장 늦게 끝나는 것을 기준으로 한다.
+    - 종료 다음 날까지 시작하는 다른 보증(연장 보증)이 있으면 이어서 마지막 종료일까지 계산한다. 하루라도 비면 잇지 않는다.
+    - 남은 일수가 30일 초과면 `ACTIVE`(보증 중), 30일 이하(당일 포함)면 `EXPIRING`(곧 만료)
+  - 없고 앞으로 시작할 보증이 있으면 가장 먼저 시작하는 것 기준 `NOT_STARTED`(시작 전)
+  - 모두 지났으면 가장 늦게 끝난 것 기준 `EXPIRED`(만료). 보증 기록이 없으면 `NONE`
+- **할 일 목록** (대시보드·관리 센터): 사용 중·보관 중 제품의 `OPEN` 일정만(DEC-19). 정렬은 마감일 → 유형(반품 마감, 할 일, 유지보수, 보증 만료) → 제목.
+  - 관리 센터 묶음: d < 0 기한 지남, d = 0 오늘, d ≤ 7 7일 이내, d ≤ 30 30일 이내, 그 밖 나중
+  - 대시보드 "지금 처리할 일" = `OVERDUE`·`TODAY`·`SOON`, "다가오는 일정" = 나머지 중 d ≤ 30. 둘 다 비면 가장 가까운 다음 일정 1개만 안내
+  - "완료된 작업" = 최근 14일 안에 처리(completedDate)한 일정. 메뉴 배지 = "지금 처리할 일" 개수
 - **관리 상태(필터용)**:
   - 제품 상태
   - 진행 중 관리 건 있음

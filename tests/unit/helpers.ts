@@ -1,7 +1,7 @@
 // 단위 테스트 공용 도우미
 import { openIdbRepository, type IdbRepository } from '../../src/data/idbRepository'
 import { newId } from '../../src/domain/ids'
-import type { Attachment, Deadline, Product, ServiceCase, TimelineEvent } from '../../src/domain/types'
+import type { Attachment, Deadline, Product, ServiceCase, Snapshot, TimelineEvent } from '../../src/domain/types'
 import { emptyProductForm, type ProductFormValues } from '../../src/domain/validation'
 import type { ServiceContext } from '../../src/services/context'
 
@@ -116,5 +116,20 @@ export function attachment(productId: string, fileRef: string, overrides: Partia
     note: '',
     createdAt: NOW,
     ...overrides,
+  }
+}
+
+/** 저장소 없이 도메인 함수만 시험할 때 쓰는 스냅샷 */
+export function snapshotOf(partial: Partial<Snapshot>): Snapshot {
+  return {
+    workspace: { id: 'w', name: '테스트', kind: 'PERSONAL', schemaVersion: 1, createdAt: NOW },
+    products: [],
+    deadlines: [],
+    cases: [],
+    events: [],
+    attachments: [],
+    activity: { lastModifiedAt: null },
+    backup: { lastBackupAt: null, lastRestoreAt: null },
+    ...partial,
   }
 }

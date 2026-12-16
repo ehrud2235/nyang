@@ -1,4 +1,4 @@
-// 모바일(Pixel 7) 핵심 흐름: 하단 메뉴의 + 로 등록 → 상세 → 수정 → 목록
+// 모바일(Pixel 7) 핵심 흐름: 하단 메뉴의 + 로 등록 → 상세 → 수정 → 목록, 반품 마감 처리·관리 센터
 import { expect, test } from '@playwright/test'
 import { BASE_URL, EARPHONE, fillProductForm, startFresh } from './helpers'
 
@@ -38,4 +38,31 @@ test('모바일 핵심 흐름: 등록·수정이 하단 메뉴에 가리지 않�
   await expect(page).toHaveURL(`${BASE_URL}/#/products`)
   await expect(page.getByTestId('product-card')).toHaveCount(1)
   expect(await noHorizontalOverflow()).toBe(true)
+})
+
+test('모바일: 반품 마감 처리 대화상자와 관리 센터가 화면 안에서 동작한다', async ({ page }) => {
+  await startFresh(page)
+  const bottomNav = page.getByRole('navigation', { name: '주 메뉴' }).last()
+  await bottomNav.getByRole('link', { name: '물건 등록' }).click()
+  await fillProductForm(page, { ...EARPHONE, name: '기계식 키보드 텐키리스 저소음 적축 한정판 모델', returnDueDate: '2026-12-17', warrantyEndDate: '2027-01-10' })
+  await page.getByRole('button', { name: '등록하기' }).click()
+  await expect(page.getByTestId('next-tasks')).toContainText('D-1')
+
+  await bottomNav.getByRole('link', { name: '대시보드' }).click()
+  const rows = page.getByTestId('urgent-tasks').getByTestId('task-row')
+  await expect(rows).toHaveCount(2)
+  await rows.first().getByRole('button', { name: '처리 완료' }).click()
+  const dialog = page.getByRole('dialog')
+  const submit = dialog.getByRole('button', { name: '처리 완료' })
+  await expect(submit).toBeInViewport()
+  await submit.click()
+  await expect(rows).toHaveCount(1)
+
+  const deviceWidth = page.viewportSize()!.width
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(deviceWidth)
+  await bottomNav.getByRole('link', { name: /관리 센터/ }).click()
+  await expect(page.getByTestId('open-tasks').getByTestId('task-row')).toHaveCount(1)
+  await page.getByRole('tab', { name: /완료됨/ }).click()
+  await expect(page.getByTestId('done-tasks').getByTestId('task-row')).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(deviceWidth)
 })

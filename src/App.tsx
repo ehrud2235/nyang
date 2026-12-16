@@ -1,7 +1,8 @@
 import { Loader2, TriangleAlert } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useRoute, type Route } from './app/router'
 import { WorkspaceProvider, useWorkspace } from './app/WorkspaceContext'
+import { urgentCount } from './domain/dashboard'
 import { Button } from './ui/components/Button'
 import { ConfirmHost } from './ui/components/Modal'
 import { Toaster } from './ui/components/toast'
@@ -12,6 +13,7 @@ import { ProductDetailPage } from './ui/pages/ProductDetailPage'
 import { ProductFormPage } from './ui/pages/ProductFormPage'
 import { ProductsPage } from './ui/pages/ProductsPage'
 import { SettingsPage } from './ui/pages/SettingsPage'
+import { TasksPage } from './ui/pages/TasksPage'
 import { WelcomePage } from './ui/pages/WelcomePage'
 
 const TITLES: Partial<Record<Route['name'], string>> = {
@@ -36,6 +38,8 @@ function RouteView({ route }: { route: Route }) {
       return <ProductDetailPage productId={route.id} />
     case 'productEdit':
       return <ProductFormPage key={route.id} productId={route.id} />
+    case 'tasks':
+      return <TasksPage />
     case 'settings':
       return <SettingsPage />
     default:
@@ -44,8 +48,9 @@ function RouteView({ route }: { route: Route }) {
 }
 
 function Gate() {
-  const { state, reopen } = useWorkspace()
+  const { state, reopen, snapshot, today } = useWorkspace()
   const route = useRoute()
+  const badges = useMemo(() => (snapshot ? { tasks: urgentCount(snapshot, today) } : {}), [snapshot, today])
 
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -81,7 +86,7 @@ function Gate() {
   }
   if (state.kind === 'onboarding') return <WelcomePage />
   return (
-    <Shell route={route}>
+    <Shell route={route} badges={badges}>
       <RouteView route={route} />
     </Shell>
   )

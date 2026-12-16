@@ -1,7 +1,19 @@
 // UT-VAL: 입력 검증 (R-01, TC-01/TC-02, E2E-V01의 기준)
 import { describe, expect, it } from 'vitest'
-import { emptyProductForm, parseMoney, parseOptionalDate, productToForm, validateProduct } from '../../src/domain/validation'
-import { TODAY, form, product } from './helpers'
+import {
+  deadlineToForm,
+  emptyDeadlineForm,
+  emptyProductForm,
+  emptyRegistrationExtras,
+  parseMoney,
+  parseOptionalDate,
+  productToForm,
+  validateDeadline,
+  validateProduct,
+  validateRegistration,
+  validateRegistrationExtras,
+} from '../../src/domain/validation'
+import { TODAY, deadline, form, product } from './helpers'
 
 describe('UT-VAL-01 금액', () => {
   it.each([
@@ -84,5 +96,131 @@ describe('UT-VAL-03 제품 입력', () => {
       const { id: _id, createdAt: _c, updatedAt: _u, ...fields } = p
       expect(r.value).toEqual(fields)
     }
+  })
+})
+
+describe('UT-VAL-04 일정 입력', () => {
+  const ctx = { purchaseDate: '2026-12-08' }
+
+  it('제목을 비우면 유형 기본 제목, 공백은 다듬는다', () => {
+    const r = validateDeadline({ ...emptyDeadlineForm('RETURN_DEADLINE'), title: '  ', dueDate: '2026-12-15', note: ' 박스 보관 ' }, ctx)
+    expect(r).toEqual({
+      ok: true,
+      value: { type: 'RETURN_DEADLINE', title: '반품 마감', dueDate: '2026-12-15', startDate: null, provider: '', note: '박스 보관' },
+    })
+    const m = validateDeadline({ ...emptyDeadlineForm('MAINTENANCE'), title: '', dueDate: '2027-01-01' }, ctx)
+    expect(m.ok && m.value.title).toBe('정기 점검')
+  })
+
+  it('날짜는 필수이고, 유형에 맞는 문구로 알린다', () => {
+    const msg = (type: Parameters<typeof emptyDeadlineForm>[0]) => {
+      const r = validateDeadline(emptyDeadlineForm(type), ctx)
+      return r.ok ? '' : r.errors.dueDate
+    }
+    expect(msg('RETURN_DEADLINE')).toBe('반품 마감일을 입력하세요')
+    expect(msg('WARRANTY_END')).toBe('보증 종료일을 입력하세요')
+    expect(msg('MAINTENANCE')).toBe('다음 예정일을 입력하세요')
+    expect(msg('CUSTOM_REMINDER')).toBe('날짜를 입력하세요')
+  })
+
+  it('존재하지 않는 날짜·알 수 없는 유형은 거부한다', () => {
+    const bad = validateDeadline({ ...emptyDeadlineForm('RETURN_DEADLINE'), dueDate: '2026-02-30' }, ctx)
+    expect(bad.ok ? null : Object.keys(bad.errors)).toEqual(['dueDate'])
+    const unknown = validateDeadline({ ...emptyDeadlineForm('RETURN_DEADLINE'), type: 'REFUND', dueDate: '2026-12-15' }, ctx)
+    expect(unknown.ok ? null : unknown.errors.type).toBe('일정 종류를 선택하세요')
+  })
+
+  it('반품 마감·보증 종료가 구매일보다 이르면 확인을 요청한다 (할 일·유지보수는 허용)', () => {
+    const ret = validateDeadline({ ...emptyDeadlineForm('RETURN_DEADLINE'), dueDate: '2026-12-07' }, ctx)
+    expect(ret.ok ? '' : ret.errors.dueDate).toBe('구매일(2026.12.08)보다 이른 날짜입니다. 날짜를 확인하세요')
+    expect(validateDeadline({ ...emptyDeadlineForm('RETURN_DEADLINE'), dueDate: '2026-12-08' }, ctx).ok).toBe(true)
+    expect(validateDeadline({ ...emptyDeadlineForm('CUSTOM_REMINDER'), dueDate: '2026-12-01' }, ctx).ok).toBe(true)
+    // 구매일을 모르면 비교하지 않는다
+    expect(validateDeadline({ ...emptyDeadlineForm('RETURN_DEADLINE'), dueDate: '2020-01-01' }, { purchaseDate: null }).ok).toBe(true)
+  })
+
+  it('보증: 시작일은 종료일보다 늦을 수 없고, 같은 날은 허용한다', () => {
+    const base = { ...emptyDeadlineForm('WARRANTY_END'), dueDate: '2027-12-07', provider: ' 제조사 ' }
+    const late = validateDeadline({ ...base, startDate: '2027-12-08' }, ctx)
+    expect(late.ok ? '' : late.errors.startDate).toBe('시작일이 종료일보다 늦습니다')
+    const same = validateDeadline({ ...base, startDate: '2027-12-07' }, ctx)
+    expect(same.ok && same.value).toMatchObject({ startDate: '2027-12-07', provider: '제조사' })
+    const badStart = validateDeadline({ ...base, startDate: '2027-13-01' }, ctx)
+    expect(badStart.ok ? null : Object.keys(badStart.errors)).toEqual(['startDate'])
+  })
+
+  it('보증이 아닌 일정은 시작일·보증 제공을 저장하지 않는다', () => {
+    const r = validateDeadline({ ...emptyDeadlineForm('RETURN_DEADLINE'), dueDate: '2026-12-15', startDate: '2026-12-01', provider: '판매자' }, ctx)
+    expect(r.ok && r.value).toMatchObject({ startDate: null, provider: '' })
+  })
+
+  it('길이 제한: 제목·보증 제공 60자, 메모 1000자', () => {
+    const r = validateDeadline(
+      { ...emptyDeadlineForm('WARRANTY_END'), dueDate: '2027-12-07', title: '가'.repeat(61), provider: '나'.repeat(61), note: '다'.repeat(1001) },
+      ctx,
+    )
+    expect(r.ok ? [] : Object.keys(r.errors).sort()).toEqual(['note', 'provider', 'title'])
+    const ok = validateDeadline({ ...emptyDeadlineForm('WARRANTY_END'), dueDate: '2027-12-07', title: '가'.repeat(60), note: '다'.repeat(1000) }, ctx)
+    expect(ok.ok).toBe(true)
+  })
+
+  it('저장된 일정을 폼 값으로 되돌릴 수 있다', () => {
+    const d = deadline('p', { type: 'WARRANTY_END', title: '보증', dueDate: '2027-12-07', startDate: '2026-12-08', provider: '제조사', note: '영수증 필요' })
+    const r = validateDeadline(deadlineToForm(d), ctx)
+    expect(r.ok && r.value).toEqual({ type: 'WARRANTY_END', title: '보증', dueDate: '2027-12-07', startDate: '2026-12-08', provider: '제조사', note: '영수증 필요' })
+  })
+})
+
+describe('UT-VAL-05 등록 폼의 반품·보증 날짜', () => {
+  it('모두 비우면 일정을 만들지 않는다', () => {
+    expect(validateRegistrationExtras(emptyRegistrationExtras(), '2026-12-08')).toEqual({ ok: true, value: { returnDeadline: null, warranty: null } })
+  })
+
+  it('반품 마감일과 보증 기간을 각각 만든다', () => {
+    const r = validateRegistrationExtras(
+      { returnDueDate: '2026-12-15', warrantyStartDate: '2026-12-08', warrantyEndDate: '2027-12-07', warrantyProvider: '제조사' },
+      '2026-12-08',
+    )
+    expect(r).toEqual({
+      ok: true,
+      value: {
+        returnDeadline: { type: 'RETURN_DEADLINE', title: '반품 마감', dueDate: '2026-12-15', startDate: null, provider: '', note: '' },
+        warranty: { type: 'WARRANTY_END', title: '보증 만료', dueDate: '2027-12-07', startDate: '2026-12-08', provider: '제조사', note: '' },
+      },
+    })
+  })
+
+  it('보증 시작일이나 제공처만 적고 종료일을 비우면 종료일을 요구한다', () => {
+    const r = validateRegistrationExtras({ ...emptyRegistrationExtras(), warrantyStartDate: '2026-12-08' }, '2026-12-08')
+    expect(r.ok ? {} : r.errors).toEqual({ warrantyEndDate: '보증 종료일을 입력하세요' })
+    const q = validateRegistrationExtras({ ...emptyRegistrationExtras(), warrantyProvider: '제조사' }, null)
+    expect(q.ok ? {} : Object.keys(q.errors)).toEqual(['warrantyEndDate'])
+  })
+
+  it('필드별 오류: 반품일이 구매일보다 이름, 보증 시작 > 종료', () => {
+    const r = validateRegistrationExtras(
+      { returnDueDate: '2026-12-01', warrantyStartDate: '2027-12-08', warrantyEndDate: '2027-12-07', warrantyProvider: '' },
+      '2026-12-08',
+    )
+    expect(r.ok ? {} : r.errors).toEqual({
+      returnDueDate: '구매일(2026.12.08)보다 이른 날짜입니다. 날짜를 확인하세요',
+      warrantyStartDate: '시작일이 종료일보다 늦습니다',
+    })
+  })
+})
+
+describe('UT-VAL-06 등록 폼 전체', () => {
+  const extras = { ...emptyRegistrationExtras(), returnDueDate: '2026-12-01' }
+  it('제품명 오류가 있어도 반품일과 구매일 비교 결과를 함께 알려 준다', () => {
+    const r = validateRegistration(form({ name: '', purchaseDate: '2026-12-08' }), extras, TODAY)
+    expect(r.ok ? {} : r.errors).toEqual({ name: '제품명을 입력하세요', returnDueDate: '구매일(2026.12.08)보다 이른 날짜입니다. 날짜를 확인하세요' })
+  })
+  it('구매일 자체가 잘못됐으면 그 오류만 알리고 비교하지 않는다', () => {
+    const r = validateRegistration(form({ name: '이어폰', purchaseDate: '2026-12-31' }), extras, TODAY)
+    expect(r.ok ? {} : Object.keys(r.errors)).toEqual(['purchaseDate'])
+  })
+  it('모두 올바르면 제품 값과 일정 값을 돌려준다', () => {
+    const r = validateRegistration(form({ name: '이어폰', purchaseDate: '2026-12-08' }), { ...extras, returnDueDate: '2026-12-15' }, TODAY)
+    expect(r.ok && [r.value.product.name, r.value.deadlines.returnDeadline?.dueDate, r.value.deadlines.warranty]).toEqual(['이어폰', '2026-12-15', null])
   })
 })

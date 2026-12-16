@@ -1,9 +1,11 @@
 import { LayoutGrid, List, PackageSearch, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
+import { summarizeProducts } from '../../domain/deadlines'
 import type { ProductSort } from '../../domain/search'
 import { searchProducts } from '../../services/productService'
 import { Button, LinkButton } from '../components/Button'
+import { NextTaskNote, WarrantyBadge } from '../components/deadlines'
 import { EmptyState, PageHeader } from '../components/display'
 import { ProductCard, ProductRow } from '../components/ProductCard'
 
@@ -25,6 +27,15 @@ export function ProductsPage() {
   const [sort, setSort] = useState<ProductSort>('recent')
   const [view, setView] = useState<View>(loadView)
   const results = useMemo(() => searchProducts(snap, { text, sort }, today), [snap, text, sort, today])
+  const summaries = useMemo(() => summarizeProducts(snap, today), [snap, today])
+  const extraOf = (id: string) => {
+    const w = summaries.get(id)?.warranty
+    return w && w.state !== 'NONE' ? <WarrantyBadge info={w} /> : undefined
+  }
+  const noteOf = (id: string) => {
+    const next = summaries.get(id)?.next
+    return next ? <NextTaskNote item={next} today={today} /> : undefined
+  }
 
   const changeView = (v: View) => {
     setView(v)
@@ -120,13 +131,13 @@ export function ProductsPage() {
       ) : view === 'card' ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {results.map((r) => (
-            <ProductCard key={r.product.id} product={r.product} />
+            <ProductCard key={r.product.id} product={r.product} extra={extraOf(r.product.id)} note={noteOf(r.product.id)} />
           ))}
         </div>
       ) : (
         <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
           {results.map((r) => (
-            <ProductRow key={r.product.id} product={r.product} />
+            <ProductRow key={r.product.id} product={r.product} extra={extraOf(r.product.id)} note={noteOf(r.product.id)} />
           ))}
         </div>
       )}
