@@ -50,12 +50,15 @@ const FIELD_ORDER = ['productId', 'title', 'startDate', 'dueDate', 'provider', '
 function DeadlineFormDialog({
   type,
   productId: fixedProductId,
+  caseId,
   existing,
   onClose,
   onDelete,
 }: {
   type: DeadlineType
   productId?: string
+  /** 관리 건의 후속 일정으로 만들 때 */
+  caseId?: string
   existing?: Deadline
   onClose: () => void
   onDelete?: (d: Deadline) => void
@@ -72,6 +75,7 @@ function DeadlineFormDialog({
     [snap.products],
   )
   const product = snap.products.find((p) => p.id === productId)
+  const linkedCase = snap.cases.find((c) => c.id === (caseId ?? existing?.caseId))
   const showTitle = type === 'CUSTOM_REMINDER' || type === 'MAINTENANCE'
 
   const set = (key: keyof DeadlineFormValues) => (e: { target: { value: string } }) => {
@@ -90,7 +94,7 @@ function DeadlineFormDialog({
     setSaving(true)
     const r = existing
       ? await run((ctx) => updateDeadline(ctx, existing.id, values))
-      : await run((ctx) => createDeadline(ctx, product.id, values), { success: ADDED_MESSAGE[type] })
+      : await run((ctx) => createDeadline(ctx, product.id, values, { caseId }), { success: ADDED_MESSAGE[type] })
     setSaving(false)
     if (!r.ok) return r.fields && show(r.fields)
     if (existing) toast.success((r.value as { changed: string[] }).changed.length ? '일정을 수정했습니다' : '변경된 내용이 없습니다')
@@ -99,7 +103,7 @@ function DeadlineFormDialog({
 
   return (
     <Modal
-      title={existing ? `${existing.title} 수정` : ADD_TITLE[type]}
+      title={existing ? `${existing.title} 수정` : caseId ? '후속 일정 추가' : ADD_TITLE[type]}
       onClose={onClose}
       onSubmit={() => !saving && void submit()}
       footer={
@@ -132,10 +136,27 @@ function DeadlineFormDialog({
             <p className="text-sm text-stone-600">
               물건: <strong className="text-ink">{product.name}</strong>
               {product.purchaseDate && <span className="text-stone-500"> · 구매일 {formatDate(product.purchaseDate, false)}</span>}
+              {linkedCase && (
+                <>
+                  <br />
+                  관리 건: <strong className="text-ink">{linkedCase.title}</strong>
+                </>
+              )}
             </p>
           )
         )}
-        {showTitle && <TextField label="제목" name="title" required maxLength={60} value={values.title} error={errors.title} onChange={set('title')} placeholder={type === 'CUSTOM_REMINDER' ? '예: 판매자 답변 확인' : undefined} />}
+        {showTitle && (
+          <TextField
+            label="제목"
+            name="title"
+            required
+            maxLength={60}
+            value={values.title}
+            error={errors.title}
+            onChange={set('title')}
+            placeholder={type !== 'CUSTOM_REMINDER' ? undefined : linkedCase ? '예: 수리품 찾으러 가기' : '예: 판매자 답변 확인'}
+          />
+        )}
         {type === 'WARRANTY_END' ? (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <DateField label="보증 시작일" name="startDate" value={values.startDate} error={errors.startDate} onChange={set('startDate')} hint="모르면 비워 두세요." />
@@ -211,12 +232,13 @@ function ResolveDialog({ deadline, status, onClose }: { deadline: Deadline; stat
 }
 
 type DialogState =
-  | { kind: 'create'; type: DeadlineType; productId?: string }
+  | { kind: 'create'; type: DeadlineType; productId?: string; caseId?: string }
   | { kind: 'edit'; deadline: Deadline }
   | { kind: 'resolve'; deadline: Deadline; status: 'DONE' | 'SKIPPED' }
 
 export interface DeadlineActions extends DeadlineActionHandlers {
-  create(type: DeadlineType, productId?: string): void
+  /** caseId를 주면 그 관리 건의 후속 일정으로 만든다 */
+  create(type: DeadlineType, productId?: string, caseId?: string): void
   remove(deadline: Deadline): Promise<void>
   /** 화면에 한 번 넣어 둘 대화상자 */
   dialogs: ReactNode
@@ -261,13 +283,13 @@ export function useDeadlineActions(): DeadlineActions {
   )
 
   let dialogs: ReactNode = null
-  if (state?.kind === 'create') dialogs = <DeadlineFormDialog type={state.type} productId={state.productId} onClose={close} />
+  if (state?.kind === 'create') dialogs = <DeadlineFormDialog type={state.type} productId={state.productId} caseId={state.caseId} onClose={close} />
   else if (state?.kind === 'edit')
     dialogs = <DeadlineFormDialog type={state.deadline.type} existing={state.deadline} onClose={close} onDelete={(d) => void remove(d)} />
   else if (state?.kind === 'resolve') dialogs = <ResolveDialog deadline={state.deadline} status={state.status} onClose={close} />
 
   return {
-    create: (type, productId) => setState({ kind: 'create', type, productId }),
+    create: (type, productId, caseId) => setState({ kind: 'create', type, productId, caseId }),
     edit: (deadline) => setState({ kind: 'edit', deadline }),
     resolve: (deadline, status) => setState({ kind: 'resolve', deadline, status }),
     reopen,

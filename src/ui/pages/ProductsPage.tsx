@@ -1,4 +1,4 @@
-import { LayoutGrid, List, PackageSearch, Plus, Search } from 'lucide-react'
+import { ClipboardList, LayoutGrid, List, PackageSearch, Plus, Search } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
 import { summarizeProducts } from '../../domain/deadlines'
@@ -6,7 +6,7 @@ import type { ProductSort } from '../../domain/search'
 import { searchProducts } from '../../services/productService'
 import { Button, LinkButton } from '../components/Button'
 import { NextTaskNote, WarrantyBadge } from '../components/deadlines'
-import { EmptyState, PageHeader } from '../components/display'
+import { Badge, EmptyState, PageHeader } from '../components/display'
 import { ProductCard, ProductRow } from '../components/ProductCard'
 
 const VIEW_KEY = 'afterbuy.productView'
@@ -29,8 +29,21 @@ export function ProductsPage() {
   const results = useMemo(() => searchProducts(snap, { text, sort }, today), [snap, text, sort, today])
   const summaries = useMemo(() => summarizeProducts(snap, today), [snap, today])
   const extraOf = (id: string) => {
-    const w = summaries.get(id)?.warranty
-    return w && w.state !== 'NONE' ? <WarrantyBadge info={w} /> : undefined
+    const s = summaries.get(id)
+    const w = s?.warranty
+    const cases = s?.openCases ?? 0
+    if ((!w || w.state === 'NONE') && cases === 0) return undefined
+    return (
+      <>
+        {w && w.state !== 'NONE' && <WarrantyBadge info={w} />}
+        {cases > 0 && (
+          <Badge tone="blue">
+            <ClipboardList className="size-3.5" aria-hidden />
+            진행 중 관리 건 {cases}
+          </Badge>
+        )}
+      </>
+    )
   }
   const noteOf = (id: string) => {
     const next = summaries.get(id)?.next

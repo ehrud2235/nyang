@@ -2,8 +2,8 @@
 import { formatDate, isValidLocalDate } from './dates'
 import { withJosa } from './korean'
 import { DEADLINE_DEFAULT_TITLE } from './labels'
-import { CATEGORIES, DEADLINE_TYPES, PRODUCT_STATUSES } from './types'
-import type { Category, Deadline, DeadlineType, LocalDate, Product, ProductStatus } from './types'
+import { CASE_STATUSES, CASE_TYPES, CATEGORIES, DEADLINE_TYPES, PRODUCT_STATUSES } from './types'
+import type { CaseStatus, CaseType, Category, Deadline, DeadlineType, LocalDate, Product, ProductStatus, ServiceCase } from './types'
 
 export type FieldErrors = Record<string, string>
 export type Result<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors }
@@ -285,3 +285,127 @@ export function validateRegistration(v: ProductFormValues, extras: RegistrationE
   }
   return { ok: true, value: { product: product.value, deadlines: deadlines.value } }
 }
+
+// ───────────────────────── 관리 건 ─────────────────────────
+
+export interface CaseFormValues {
+  type: string
+  title: string
+  status: string
+  openedDate: string
+  counterparty: string
+  referenceNumber: string
+  cost: string
+  description: string
+}
+
+export type CaseFields = Pick<ServiceCase, 'type' | 'title' | 'status' | 'openedDate' | 'counterparty' | 'referenceNumber' | 'cost' | 'description'>
+
+export function emptyCaseForm(type: CaseType, today: LocalDate): CaseFormValues {
+  return { type, title: '', status: 'SUBMITTED', openedDate: today, counterparty: '', referenceNumber: '', cost: '', description: '' }
+}
+
+export function caseToForm(c: ServiceCase): CaseFormValues {
+  return {
+    type: c.type,
+    title: c.title,
+    status: c.status,
+    openedDate: c.openedDate,
+    counterparty: c.counterparty,
+    referenceNumber: c.referenceNumber,
+    cost: c.cost === null ? '' : c.cost.toLocaleString('ko-KR'),
+    description: c.description,
+  }
+}
+
+/**
+ * 관리 건 정보 검사. allowedStatuses: 새로 만들 때는 종료 상태를 고를 수 없고,
+ * 정보 수정에서는 상태를 바꾸지 않으므로(상태 변경은 기록을 남기는 별도 동작) 현재 상태만 허용한다.
+ */
+export function validateCase(v: CaseFormValues, today: LocalDate, allowedStatuses: readonly CaseStatus[]): Result<CaseFields> {
+  const errors: FieldErrors = {}
+  const type = (CASE_TYPES as readonly string[]).includes(v.type) ? (v.type as CaseType) : null
+  if (!type) errors.type = '관리 건 종류를 선택하세요'
+  const status = (CASE_STATUSES as readonly string[]).includes(v.status) && allowedStatuses.includes(v.status as CaseStatus) ? (v.status as CaseStatus) : null
+  if (!status) errors.status = '상태를 선택하세요'
+
+  const title = v.title.trim()
+  if (!title) errors.title = '제목을 입력하세요 (예: 화면 깜빡임 수리)'
+  checkLength(errors, 'title', title, LIMITS.title, '제목')
+  const counterparty = v.counterparty.trim()
+  const referenceNumber = v.referenceNumber.trim()
+  const description = v.description.trim()
+  checkLength(errors, 'counterparty', counterparty, LIMITS.shortText, '상대방')
+  checkLength(errors, 'referenceNumber', referenceNumber, LIMITS.shortText, '접수번호')
+  checkLength(errors, 'description', description, LIMITS.description, '설명')
+
+  const opened = parseRequiredDate(v.openedDate, '시작일을 입력하세요')
+  if (!opened.ok) errors.openedDate = opened.error
+  else if (opened.value > today) errors.openedDate = '시작일은 오늘 이후일 수 없습니다'
+  const cost = parseMoney(v.cost)
+  if (!cost.ok) errors.cost = cost.error
+
+  if (Object.keys(errors).length > 0 || !type || !status || !opened.ok || !cost.ok) return { ok: false, errors }
+  return { ok: true, value: { type, title, status, openedDate: opened.value, counterparty, referenceNumber, cost: cost.value, description } }
+}
+
+export interface StatusChangeValues {
+  status: string
+  date: string
+  note: string
+  /** 완료로 바꿀 때 기록할 비용 (빈 값이면 그대로) */
+  cost: string
+}
+
+export interface StatusChange {
+  status: CaseStatus
+  date: LocalDate
+  note: string
+  cost: number | null
+}
+
+/** lastChange: 이 건의 마지막 상태 변경 날짜. 상태 이력이 타임라인 순서와 어긋나지 않도록 그보다 이른 날짜는 받지 않는다 */
+export function validateStatusChange(v: StatusChangeValues, current: ServiceCase, today: LocalDate, lastChange?: LocalDate): Result<StatusChange> {
+  const errors: FieldErrors = {}
+  const status = (CASE_STATUSES as readonly string[]).includes(v.status) ? (v.status as CaseStatus) : null
+  if (!status) errors.status = '바꿀 상태를 선택하세요'
+  else if (status === current.status) errors.status = '지금과 같은 상태입니다'
+  const date = parseRequiredDate(v.date, '날짜를 입력하세요')
+  if (!date.ok) errors.date = date.error
+  else if (date.value > today) errors.date = '오늘 이후 날짜로 기록할 수 없습니다'
+  else if (date.value < current.openedDate) errors.date = `시작일(${formatDate(current.openedDate, false)})보다 이를 수 없습니다`
+  else if (lastChange && date.value < lastChange) errors.date = `마지막 상태 변경일(${formatDate(lastChange, false)})보다 이를 수 없습니다`
+  const note = v.note.trim()
+  checkLength(errors, 'note', note, LIMITS.note, '메모')
+  const cost = parseMoney(v.cost)
+  if (!cost.ok) errors.cost = cost.error
+  if (Object.keys(errors).length > 0 || !status || !date.ok || !cost.ok) return { ok: false, errors }
+  return { ok: true, value: { status, date: date.value, note, cost: cost.value } }
+}
+
+// ───────────────────────── 기록 (사건·상담) ─────────────────────────
+
+export interface RecordValues {
+  date: string
+  text: string
+}
+
+export interface RecordFields {
+  date: LocalDate
+  text: string
+}
+
+/** 이미 일어난 일을 남기는 기록. 앞으로 할 일은 '할 일'로 등록한다 */
+export function validateRecord(v: RecordValues, today: LocalDate, notBefore?: LocalDate): Result<RecordFields> {
+  const errors: FieldErrors = {}
+  const date = parseRequiredDate(v.date, '날짜를 입력하세요')
+  if (!date.ok) errors.date = date.error
+  else if (date.value > today) errors.date = "오늘 이후 날짜는 기록할 수 없습니다. 앞으로 할 일은 '할 일'로 등록하세요"
+  else if (notBefore && date.value < notBefore) errors.date = `관리 건 시작일(${formatDate(notBefore, false)})보다 이를 수 없습니다`
+  const text = v.text.trim()
+  if (!text) errors.text = '내용을 입력하세요'
+  checkLength(errors, 'text', text, LIMITS.description, '내용')
+  if (Object.keys(errors).length > 0 || !date.ok) return { ok: false, errors }
+  return { ok: true, value: { date: date.value, text } }
+}
+

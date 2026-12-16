@@ -12,7 +12,7 @@ import {
   Wrench,
   type LucideIcon,
 } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { formatDate } from '../../domain/dates'
 import { TIMELINE_TYPE_LABEL } from '../../domain/labels'
 import type { TimelineItem } from '../../domain/timeline'
@@ -28,6 +28,7 @@ const STYLE: Record<TimelineItemType, { Icon: LucideIcon; cls: string }> = {
   MAINTENANCE_COMPLETED: { Icon: Wrench, cls: 'bg-emerald-100 text-emerald-700' },
   CASE_OPENED: { Icon: ClipboardList, cls: 'bg-sky-100 text-sky-700' },
   CASE_STATUS_CHANGED: { Icon: ArrowRightLeft, cls: 'bg-sky-100 text-sky-700' },
+  CASE_UPDATED: { Icon: PencilLine, cls: 'bg-sky-50 text-sky-700' },
   CASE_NOTE: { Icon: MessageSquareText, cls: 'bg-sky-50 text-sky-700' },
   ATTACHMENT_ADDED: { Icon: Paperclip, cls: 'bg-stone-100 text-stone-600' },
   USER_EVENT: { Icon: Flag, cls: 'bg-violet-100 text-violet-700' },
@@ -69,4 +70,27 @@ export function Timeline({
       })}
     </ol>
   )
+}
+
+const ORDER_KEY = 'afterbuy.timelineOrder'
+
+/** 타임라인 정렬 방향(오래된순·최신순). 화면을 옮겨도 마지막 선택을 기억한다 */
+export function useTimelineOrder(): [newestFirst: boolean, toggle: () => void] {
+  const [newestFirst, setNewestFirst] = useState(() => {
+    try {
+      return localStorage.getItem(ORDER_KEY) === 'desc'
+    } catch {
+      return false
+    }
+  })
+  const toggle = () => {
+    const next = !newestFirst
+    setNewestFirst(next)
+    try {
+      localStorage.setItem(ORDER_KEY, next ? 'desc' : 'asc')
+    } catch {
+      /* 저장할 수 없으면 이번 화면에서만 적용 */
+    }
+  }
+  return [newestFirst, toggle]
 }

@@ -1,5 +1,6 @@
 // 일정에서 파생하는 값: 남은 일수, 긴급도, 보증 상태, 할 일 목록 (DATA_MODEL §4)
 // 모든 날짜는 사용자가 입력한 값이다. 여기서는 오늘과의 거리만 계산하고 권리·조건을 판단하지 않는다(POL-02).
+import { isOpenCase } from './cases'
 import { addDays, diffDays } from './dates'
 import { ACTIVE_PRODUCT_STATUSES } from './types'
 import type { Deadline, DeadlineType, LocalDate, Product, Snapshot } from './types'
@@ -165,6 +166,8 @@ export interface ProductSummary {
   /** 가장 가까운 OPEN 일정 (제품 상태와 무관) */
   next: TaskItem | null
   openCount: number
+  /** 진행 중(종료 전) 관리 건 수 */
+  openCases: number
 }
 
 /** 제품마다 보증 상태와 다음 일정. 목록 화면에서 한 번에 계산한다 */
@@ -175,11 +178,18 @@ export function summarizeProducts(snapshot: Snapshot, today: LocalDate): Map<str
     if (list) list.push(d)
     else byProduct.set(d.productId, [d])
   }
+  const caseCount = new Map<string, number>()
+  for (const c of snapshot.cases) if (isOpenCase(c)) caseCount.set(c.productId, (caseCount.get(c.productId) ?? 0) + 1)
   const result = new Map<string, ProductSummary>()
   for (const p of snapshot.products) {
     const ds = byProduct.get(p.id) ?? []
     const open = ds.filter((d) => d.status === 'OPEN').map((d) => toItem(d, p, today)).sort(compareTasks)
-    result.set(p.id, { warranty: warrantyOf(ds, today), next: open[0] ?? null, openCount: open.length })
+    result.set(p.id, {
+      warranty: warrantyOf(ds, today),
+      next: open[0] ?? null,
+      openCount: open.length,
+      openCases: caseCount.get(p.id) ?? 0,
+    })
   }
   return result
 }

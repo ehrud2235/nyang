@@ -1,25 +1,26 @@
-import { ArrowDownUp, CalendarClock, ListTodo, PackageX, Plus, History, Pencil, ReceiptText, RotateCcw, ShieldCheck, Tag, Trash2 } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { ArrowDownUp, CalendarClock, ClipboardList, Flag, History, ListTodo, PackageX, Pencil, Plus, ReceiptText, RotateCcw, ShieldCheck, Tag, Trash2 } from 'lucide-react'
+import { useMemo, type ReactNode } from 'react'
 import { FEATURES } from '../../app/features'
 import { navigate } from '../../app/router'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
+import { RETURN_SIDE_TYPES, closedCases, openCases, type CaseItem } from '../../domain/cases'
 import { formatDate, formatTimestamp } from '../../domain/dates'
 import { SOON_WINDOW, UPCOMING_DAYS, compareTasks, daysLeft, isActiveProduct, isUrgent, urgencyOf, warrantyOf } from '../../domain/deadlines'
 import { josa } from '../../domain/korean'
 import { CATEGORY_LABEL, DEADLINE_SOURCE_LABEL, PRODUCT_STATUS_LABEL, formatBytes, formatWon } from '../../domain/labels'
-import type { Deadline, LocalDate } from '../../domain/types'
+import type { CaseType, Deadline, LocalDate } from '../../domain/types'
 import { deleteProduct, getProductDetail, summarizeProductDeletion } from '../../services/productService'
-import { resolutionNoteOf } from '../../services/deadlineService'
 import { Button, LinkButton } from '../components/Button'
-import { DeadlineButtons, DueBadge, TypeBadge, WarrantyBadge, type DeadlineActionHandlers } from '../components/deadlines'
+import { CaseRow, CaseStatusBadge, CaseTypeBadge, caseHref } from '../components/cases'
+import { DeadlineItem, DueBadge, TypeBadge, WarrantyBadge, type DeadlineActionHandlers } from '../components/deadlines'
 import { Badge, InfoRow, SectionCard } from '../components/display'
 import { CategoryIcon } from '../components/icons'
 import { askConfirm } from '../components/Modal'
-import { Timeline } from '../components/Timeline'
+import { Timeline, useTimelineOrder } from '../components/Timeline'
+import { useTimelineExtra } from '../components/timelineExtra'
+import { useCaseActions, type CaseActions } from '../dialogs/caseDialogs'
 import { useDeadlineActions } from '../dialogs/deadlineDialogs'
 import { NotFoundPage } from './NotFoundPage'
-
-const ORDER_KEY = 'afterbuy.timelineOrder'
 
 function Empty() {
   return <span className="font-normal text-stone-400">미입력</span>
@@ -32,24 +33,42 @@ function SectionEmpty({ children }: { children: ReactNode }) {
   return <p className="rounded-xl bg-stone-50 px-4 py-3 text-sm leading-relaxed text-stone-600">{children}</p>
 }
 
-/** 반품 마감·할 일 한 줄 */
-function DeadlineItem({ deadline, today, actions, label }: { deadline: Deadline; today: LocalDate; actions: DeadlineActionHandlers; label: string }) {
-  const snap = useSnapshot()
-  const resolutionNote = deadline.status !== 'OPEN' ? resolutionNoteOf(snap, deadline.id) : ''
+/** 칸 안의 관리 건 목록과 만들기 버튼 */
+function CaseBlock({
+  title,
+  items,
+  productId,
+  buttons,
+  actions,
+  testId,
+}: {
+  title: string
+  items: CaseItem[]
+  productId: string
+  buttons: { type: CaseType; label: string }[]
+  actions: CaseActions
+  testId: string
+}) {
   return (
-    <li className="py-3 first:pt-0 last:pb-0" data-testid="deadline-item" data-type={deadline.type} data-status={deadline.status}>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="font-semibold">{label}</span>
-        <span className="tabular-nums">{formatDate(deadline.dueDate)}</span>
-        <DueBadge deadline={deadline} today={today} />
+    <div className="mt-4 border-t border-line pt-3" data-testid={testId}>
+      {items.length > 0 && (
+        <>
+          <h3 className="text-sm font-bold text-stone-700">{title}</h3>
+          <ul className="divide-y divide-line">
+            {items.map((item) => (
+              <CaseRow key={item.serviceCase.id} item={item} showProduct={false} />
+            ))}
+          </ul>
+        </>
+      )}
+      <div className={`flex flex-wrap gap-1.5 ${items.length > 0 ? 'mt-1' : ''}`}>
+        {buttons.map((b) => (
+          <Button key={b.type} size="sm" onClick={() => actions.create(productId, b.type)} icon={<ClipboardList className="size-4" aria-hidden />}>
+            {b.label}
+          </Button>
+        ))}
       </div>
-      <p className="mt-0.5 text-[13px] text-stone-500">{DEADLINE_SOURCE_LABEL[deadline.type]}</p>
-      {deadline.note && <p className="mt-1 whitespace-pre-line text-sm text-stone-700">{deadline.note}</p>}
-      {resolutionNote && <p className="mt-1 whitespace-pre-line text-sm text-stone-600">처리 메모: {resolutionNote}</p>}
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        <DeadlineButtons deadline={deadline} actions={actions} />
-      </div>
-    </li>
+    </div>
   )
 }
 
@@ -92,18 +111,21 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   const snap = useSnapshot()
   const { run, today } = useWorkspace()
   const detail = useMemo(() => getProductDetail(snap, productId), [snap, productId])
-  const [newestFirst, setNewestFirst] = useState(() => {
-    try {
-      return localStorage.getItem(ORDER_KEY) === 'desc'
-    } catch {
-      return false
-    }
-  })
+  const cases = useMemo(() => {
+    const mine = (i: CaseItem) => i.product.id === productId
+    const open = openCases(snap, today).filter(mine)
+    return { open, all: [...open, ...closedCases(snap, today).filter(mine)] }
+  }, [snap, today, productId])
+  const [newestFirst, toggleOrder] = useTimelineOrder()
 
   const actions = useDeadlineActions()
+  const caseActions = useCaseActions()
+  const renderExtra = useTimelineExtra({ showCaseLink: true, onEdit: caseActions.editRecord, onDelete: (e) => void caseActions.removeRecord(e) })
 
   if (!detail) return <NotFoundPage message="이 물건을 찾을 수 없습니다." />
   const { product, timeline, deadlines } = detail
+  const returnCases = cases.all.filter((i) => RETURN_SIDE_TYPES.includes(i.serviceCase.type))
+  const repairCases = cases.all.filter((i) => !RETURN_SIDE_TYPES.includes(i.serviceCase.type))
   const items = newestFirst ? [...timeline].reverse() : timeline
   const returns = deadlines.filter((d) => d.type === 'RETURN_DEADLINE').sort(byDue)
   const warranties = deadlines.filter((d) => d.type === 'WARRANTY_END').sort(byDue)
@@ -120,16 +142,8 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         .sort(compareTasks)
         .slice(0, 3)
   const nextUrgent = nextTasks.some(isUrgent)
-
-  const toggleOrder = () => {
-    const next = !newestFirst
-    setNewestFirst(next)
-    try {
-      localStorage.setItem(ORDER_KEY, next ? 'desc' : 'asc')
-    } catch {
-      /* 무시 */
-    }
-  }
+  // 진행 중인 관리 건은 물건 상태와 관계없이 보여 준다 (환불 대기처럼 끝나지 않은 일, DEC-34)
+  const nextCases = cases.open.slice(0, 2)
 
   const remove = async () => {
     const s = summarizeProductDeletion(snap, product.id)
@@ -212,7 +226,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         </p>
       )}
 
-      {nextTasks.length > 0 && (
+      {(nextTasks.length > 0 || nextCases.length > 0) && (
         <section
           className={`mb-5 rounded-2xl border px-5 py-4 ${nextUrgent ? 'border-amber-200 bg-amber-50/50' : 'border-line bg-white'}`}
           aria-label="다음 할 일"
@@ -229,6 +243,15 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 {t.deadline.type === 'CUSTOM_REMINDER' && <span className="font-semibold">{t.deadline.title}</span>}
                 <span className="tabular-nums">{formatDate(t.deadline.dueDate)}</span>
                 <DueBadge deadline={t.deadline} today={today} />
+              </li>
+            ))}
+            {nextCases.map((i) => (
+              <li key={i.serviceCase.id} className="flex flex-wrap items-center gap-2 text-[15px]" data-testid="next-case">
+                <CaseTypeBadge type={i.serviceCase.type} />
+                <a href={caseHref(i.serviceCase.id)} className="font-semibold hover:text-brand-700 hover:underline">
+                  {i.serviceCase.title}
+                </a>
+                <CaseStatusBadge status={i.serviceCase.status} />
               </li>
             ))}
           </ul>
@@ -271,16 +294,27 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 </Button>
               </div>
             )}
+            <CaseBlock
+              title="반품·교환 진행"
+              testId="return-cases"
+              items={returnCases}
+              productId={product.id}
+              actions={caseActions}
+              buttons={[
+                { type: 'RETURN', label: '반품 신청 기록' },
+                { type: 'EXCHANGE', label: '교환 신청 기록' },
+              ]}
+            />
           </SectionCard>
 
           <SectionCard
             id="warranty"
-            title="보증 기간"
+            title="보증 및 수리"
             icon={<ShieldCheck className="size-5 text-brand-600" aria-hidden />}
             actions={
               warranties.length > 0 && (
                 <Button size="sm" variant="ghost" onClick={() => actions.create('WARRANTY_END', product.id)} icon={<Plus className="size-4" aria-hidden />}>
-                  추가
+                  보증 추가
                 </Button>
               )
             }
@@ -304,6 +338,17 @@ export function ProductDetailPage({ productId }: { productId: string }) {
                 </Button>
               </div>
             )}
+            <CaseBlock
+              title="수리·문의 진행"
+              testId="repair-cases"
+              items={repairCases}
+              productId={product.id}
+              actions={caseActions}
+              buttons={[
+                { type: 'REPAIR', label: '수리 접수' },
+                { type: 'INQUIRY', label: '문의 기록' },
+              ]}
+            />
           </SectionCard>
 
           <SectionCard
@@ -345,18 +390,24 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             icon={<History className="size-5 text-brand-600" aria-hidden />}
             description="구매부터 수정·일정·수리 기록까지 날짜 순서로 보여 줍니다."
             actions={
-              timeline.length > 1 && (
-                <Button size="sm" variant="ghost" onClick={toggleOrder} icon={<ArrowDownUp className="size-4" aria-hidden />}>
-                  {newestFirst ? '최신순' : '오래된순'}
+              <>
+                {timeline.length > 1 && (
+                  <Button size="sm" variant="ghost" onClick={toggleOrder} icon={<ArrowDownUp className="size-4" aria-hidden />}>
+                    {newestFirst ? '최신순' : '오래된순'}
+                  </Button>
+                )}
+                <Button size="sm" onClick={() => caseActions.addRecord({ productId: product.id })} icon={<Flag className="size-4" aria-hidden />}>
+                  사건 기록
                 </Button>
-              )
+              </>
             }
           >
-            <Timeline items={items} emptyText="구매일을 입력하면 구매 기록부터 시작합니다." />
+            <Timeline items={items} renderExtra={renderExtra} emptyText="구매일을 입력하면 구매 기록부터 시작합니다. 고장·분실처럼 이 물건에 일어난 일은 [사건 기록]으로 남기세요." />
           </SectionCard>
         </div>
       </div>
       {actions.dialogs}
+      {caseActions.dialogs}
     </>
   )
 }

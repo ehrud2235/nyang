@@ -4,8 +4,10 @@ import { dDayLabel, formatDate } from '../../domain/dates'
 import { SOON_WINDOW, daysLeft as daysLeftOf, urgencyOf, type TaskItem, type WarrantyInfo } from '../../domain/deadlines'
 import { DEADLINE_SOURCE_LABEL, DEADLINE_TYPE_LABEL } from '../../domain/labels'
 import type { Deadline, DeadlineType, LocalDate } from '../../domain/types'
-import { resolutionLabel } from '../../services/deadlineService'
+import { useSnapshot } from '../../app/WorkspaceContext'
+import { resolutionLabel, resolutionNoteOf } from '../../services/deadlineService'
 import { Button } from './Button'
+import { caseHref } from './cases'
 import { Badge, type Tone } from './display'
 import { productHref } from './ProductCard'
 
@@ -150,6 +152,8 @@ export function TaskRow({
   extra?: ReactNode
 }) {
   const d = item.deadline
+  const snap = useSnapshot()
+  const linkedCase = d.caseId ? snap.cases.find((c) => c.id === d.caseId) : undefined
   const showTitle = d.type === 'CUSTOM_REMINDER' || d.type === 'MAINTENANCE' || d.title !== DEADLINE_TYPE_LABEL[d.type]
   return (
     <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4" data-testid="task-row" data-type={d.type} data-status={d.status}>
@@ -170,6 +174,11 @@ export function TaskRow({
             {formatDate(d.dueDate)}
           </span>
           <span>· {DEADLINE_SOURCE_LABEL[d.type]}</span>
+          {linkedCase && (
+            <a href={caseHref(linkedCase.id)} className="font-semibold text-sky-800 hover:underline" data-testid="task-case">
+              · 관리 건: {linkedCase.title}
+            </a>
+          )}
         </p>
         {extra}
       </div>
@@ -190,5 +199,48 @@ export function NextTaskNote({ item, today }: { item: TaskItem; today: LocalDate
       </span>
       <DueBadge deadline={d} today={today} />
     </span>
+  )
+}
+
+/** 상세 화면의 반품 마감·할 일 한 줄 (메모·처리 메모 포함) */
+export function DeadlineItem({
+  deadline,
+  today,
+  actions,
+  label,
+  showCase = true,
+}: {
+  deadline: Deadline
+  today: LocalDate
+  actions: DeadlineActionHandlers
+  label: string
+  /** 관리 건의 후속 일정이면 그 건으로 가는 링크를 보여 준다 (관리 건 화면에서는 끈다) */
+  showCase?: boolean
+}) {
+  const snap = useSnapshot()
+  const resolutionNote = deadline.status !== 'OPEN' ? resolutionNoteOf(snap, deadline.id) : ''
+  const linkedCase = showCase && deadline.caseId ? snap.cases.find((c) => c.id === deadline.caseId) : undefined
+  return (
+    <li className="py-3 first:pt-0 last:pb-0" data-testid="deadline-item" data-type={deadline.type} data-status={deadline.status}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="font-semibold">{label}</span>
+        <span className="tabular-nums">{formatDate(deadline.dueDate)}</span>
+        <DueBadge deadline={deadline} today={today} />
+      </div>
+      <p className="mt-0.5 text-[13px] text-stone-500">
+        {DEADLINE_SOURCE_LABEL[deadline.type]}
+        {linkedCase && (
+          <a href={caseHref(linkedCase.id)} className="font-semibold text-sky-800 hover:underline" data-testid="task-case">
+            {' '}
+            · 관리 건: {linkedCase.title}
+          </a>
+        )}
+      </p>
+      {deadline.note && <p className="mt-1 whitespace-pre-line text-sm text-stone-700">{deadline.note}</p>}
+      {resolutionNote && <p className="mt-1 whitespace-pre-line text-sm text-stone-600">처리 메모: {resolutionNote}</p>}
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <DeadlineButtons deadline={deadline} actions={actions} />
+      </div>
+    </li>
   )
 }

@@ -15,7 +15,7 @@ import {
   type TaskItem,
 } from '../../src/domain/deadlines'
 import { DEADLINE_TYPES, type Deadline, type DeadlineType } from '../../src/domain/types'
-import { TODAY, deadline, product, snapshotOf } from './helpers'
+import { TODAY, deadline, product, serviceCase, snapshotOf } from './helpers'
 
 const p = product()
 const due = (days: number) => addDays(TODAY, days)
@@ -188,12 +188,14 @@ describe('UT-DL-04 제품별 요약', () => {
     const ret = dl('RETURN_DEADLINE', -1)
     const done = dl('CUSTOM_REMINDER', -3, { status: 'DONE', completedDate: TODAY })
     const otherTask = deadline(other.id, { dueDate: due(4), type: 'CUSTOM_REMINDER', title: '정리' })
-    const s = summarizeProducts(snapshotOf({ products: [p, other, empty], deadlines: [warranty, ret, done, otherTask] }), TODAY)
-    expect(s.get(p.id)).toMatchObject({ warranty: { state: 'ACTIVE', end: due(357) }, openCount: 2 })
+    const cases = [serviceCase(p.id, { status: 'IN_PROGRESS' }), serviceCase(p.id, { status: 'COMPLETED', closedDate: TODAY }), serviceCase(other.id, { status: 'DRAFT' })]
+    const s = summarizeProducts(snapshotOf({ products: [p, other, empty], deadlines: [warranty, ret, done, otherTask], cases }), TODAY)
+    expect(s.get(p.id)).toMatchObject({ warranty: { state: 'ACTIVE', end: due(357) }, openCount: 2, openCases: 1 })
+    expect(s.get(other.id)!.openCases).toBe(1)
     expect(s.get(p.id)!.next!.deadline).toBe(ret)
     // 비활성 제품도 자기 요약은 보여 준다 (할 일 목록에서만 뺀다)
     expect(s.get(other.id)!.next!.deadline).toBe(otherTask)
-    expect(s.get(empty.id)).toEqual({ warranty: { state: 'NONE', deadline: null, end: null, daysLeft: null, start: null }, next: null, openCount: 0 })
+    expect(s.get(empty.id)).toEqual({ warranty: { state: 'NONE', deadline: null, end: null, daysLeft: null, start: null }, next: null, openCount: 0, openCases: 0 })
   })
 })
 

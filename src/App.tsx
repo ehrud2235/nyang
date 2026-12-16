@@ -7,6 +7,7 @@ import { Button } from './ui/components/Button'
 import { ConfirmHost } from './ui/components/Modal'
 import { Toaster } from './ui/components/toast'
 import { Shell } from './ui/layout/Shell'
+import { CasePage } from './ui/pages/CasePage'
 import { DashboardPage } from './ui/pages/DashboardPage'
 import { NotFoundPage } from './ui/pages/NotFoundPage'
 import { ProductDetailPage } from './ui/pages/ProductDetailPage'
@@ -21,6 +22,7 @@ const TITLES: Partial<Record<Route['name'], string>> = {
   products: '내 물건',
   productNew: '물건 등록',
   productEdit: '물건 수정',
+  case: '관리 건',
   tasks: '관리 센터',
   archive: '보관함',
   settings: '설정·데이터',
@@ -38,6 +40,8 @@ function RouteView({ route }: { route: Route }) {
       return <ProductDetailPage productId={route.id} />
     case 'productEdit':
       return <ProductFormPage key={route.id} productId={route.id} />
+    case 'case':
+      return <CasePage caseId={route.id} />
     case 'tasks':
       return <TasksPage />
     case 'settings':

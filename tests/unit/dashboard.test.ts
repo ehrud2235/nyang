@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { buildDashboard, urgentCount } from '../../src/domain/dashboard'
 import { addDays } from '../../src/domain/dates'
 import type { Deadline, DeadlineType } from '../../src/domain/types'
-import { TODAY, deadline, event, product, snapshotOf } from './helpers'
+import { TODAY, deadline, event, product, serviceCase, snapshotOf } from './helpers'
 
 const due = (days: number) => addDays(TODAY, days)
 
@@ -117,5 +117,33 @@ describe('UT-DASH-04 완료된 작업', () => {
       ],
     })
     expect(buildDashboard(snap, TODAY).recentlyDone.map((t) => t.deadline.title)).toEqual(['오늘', '14일 전'])
+  })
+})
+
+describe('UT-DASH-05 관리 건', () => {
+  it('준비 중 건은 지금 처리할 일·배지에 더하고, 진행 중 건은 오래 기록이 없는 건부터, 최근 종료 건은 따로', () => {
+    const p = product({ name: '모니터' })
+    const returned = product({ name: '반품한 이어폰', status: 'RETURNED' })
+    const draft = serviceCase(p.id, { title: '반품 준비', type: 'RETURN', status: 'DRAFT', openedDate: TODAY })
+    const fresh = serviceCase(p.id, { title: '최근 진행', status: 'IN_PROGRESS', openedDate: due(-2) })
+    const stale = serviceCase(p.id, { title: '오래 대기', status: 'WAITING', openedDate: due(-9) })
+    const refund = serviceCase(returned.id, { title: '환불 대기', type: 'RETURN', status: 'WAITING', openedDate: due(-5) })
+    const closed = serviceCase(p.id, { title: '끝난 수리', status: 'COMPLETED', closedDate: due(-3) })
+    const old = serviceCase(p.id, { title: '오래전 수리', status: 'COMPLETED', closedDate: due(-20) })
+    const orphanDraft = serviceCase('missing', { title: '제품 없음', status: 'DRAFT' })
+    const snap = snapshotOf({
+      products: [p, returned],
+      cases: [draft, fresh, stale, refund, closed, old, orphanDraft],
+      deadlines: [deadline(p.id, { dueDate: due(1), title: '반품 마감' })],
+    })
+    const d = buildDashboard(snap, TODAY)
+    expect(d.draftCases.map((c) => c.serviceCase.title)).toEqual(['반품 준비'])
+    expect(d.activeCases.map((c) => [c.serviceCase.title, c.sinceLast])).toEqual([
+      ['오래 대기', 9],
+      ['환불 대기', 5],
+      ['최근 진행', 2],
+    ])
+    expect(d.recentlyClosed.map((c) => c.serviceCase.title)).toEqual(['끝난 수리'])
+    expect(urgentCount(snap, TODAY)).toBe(2) // 반품 마감(임박) + 준비 중 건 (제품 없는 건은 세지 않음)
   })
 })

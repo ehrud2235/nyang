@@ -71,11 +71,15 @@ export function planCreateDeadline(
   return { deadline, changes: { put: { deadlines: [deadline], events: [event] } } }
 }
 
-export async function createDeadline(ctx: ServiceContext, productId: string, values: DeadlineFormValues): Promise<Deadline> {
+/** caseId를 주면 그 관리 건의 후속 일정으로 연결한다 (같은 제품의 건이어야 한다) */
+export async function createDeadline(ctx: ServiceContext, productId: string, values: DeadlineFormValues, options: { caseId?: string | null } = {}): Promise<Deadline> {
   const product = requireProduct(ctx.snapshot, productId)
+  if (options.caseId && !ctx.snapshot.cases.some((c) => c.id === options.caseId && c.productId === productId)) {
+    throw new NotFoundError('관리 건을 찾을 수 없습니다')
+  }
   const r = validateDeadline(values, { purchaseDate: product.purchaseDate })
   if (!r.ok) throw new ValidationError(r.errors)
-  const plan = planCreateDeadline(ctx, productId, r.value)
+  const plan = planCreateDeadline(ctx, productId, r.value, { caseId: options.caseId ?? null })
   await ctx.repo.commit(plan.changes, ctx.now)
   return plan.deadline
 }
@@ -147,6 +151,13 @@ export interface ResolveInput {
 
 /** 완료(DONE) 또는 건너뜀(SKIPPED) 처리. 타임라인에 처리 기록을 남긴다 */
 export async function resolveDeadline(ctx: ServiceContext, id: string, input: ResolveInput): Promise<Deadline> {
+  const plan = planResolveDeadline(ctx, id, input)
+  await ctx.repo.commit(plan.changes, ctx.now)
+  return plan.deadline
+}
+
+/** 처리 계획 (다른 저장과 한 번에 묶을 때 사용). eventOffsetMs: 같은 저장 안에서 기록 순서를 정하는 지연 */
+export function planResolveDeadline(ctx: ServiceContext, id: string, input: ResolveInput, eventOffsetMs = 0): DeadlinePlan {
   const before = requireDeadline(ctx.snapshot, id)
   if (before.status !== 'OPEN') throw new Error('이미 처리한 일정입니다. 최신 내용으로 화면을 바꿨습니다.')
   const errors: Record<string, string> = {}
@@ -171,10 +182,9 @@ export async function resolveDeadline(ctx: ServiceContext, id: string, input: Re
       description: [`${DEADLINE_TYPE_LABEL[before.type]} ${d8(before.dueDate)}`, note].filter(Boolean).join('\n'),
       data: { status: input.status, note: note || null },
     },
-    ctx.now,
+    offsetTimestamp(ctx.now, eventOffsetMs),
   )
-  await ctx.repo.commit({ put: { deadlines: [deadline], events: [event] } }, ctx.now)
-  return deadline
+  return { deadline, changes: { put: { deadlines: [deadline], events: [event] } } }
 }
 
 /** 처리한 일정을 다시 할 일로 되돌린다 */

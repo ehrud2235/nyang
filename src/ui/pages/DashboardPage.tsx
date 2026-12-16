@@ -1,14 +1,16 @@
-import { Activity, CalendarRange, CheckCheck, FileText, PackageOpen, Plus, Siren, Sparkles } from 'lucide-react'
+import { Activity, ArrowRightLeft, CalendarRange, CheckCheck, ClipboardList, FileText, MessageSquarePlus, PackageOpen, Plus, Siren, Sparkles } from 'lucide-react'
 import { useMemo } from 'react'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
 import { buildDashboard } from '../../domain/dashboard'
 import { dDayLabel, formatDate, localDateOfTimestamp, relativeDayLabel } from '../../domain/dates'
 import { summarizeProducts } from '../../domain/deadlines'
 import { DEADLINE_TYPE_LABEL } from '../../domain/labels'
-import { LinkButton } from '../components/Button'
+import { Button, LinkButton } from '../components/Button'
+import { CaseRow } from '../components/cases'
 import { TaskRow, WarrantyBadge } from '../components/deadlines'
 import { Card, PageHeader, SectionCard } from '../components/display'
 import { ProductRow, productHref } from '../components/ProductCard'
+import { useCaseActions } from '../dialogs/caseDialogs'
 import { useDeadlineActions } from '../dialogs/deadlineDialogs'
 
 function FirstRun() {
@@ -56,6 +58,9 @@ export function DashboardPage() {
   const d = useMemo(() => buildDashboard(snap, today), [snap, today])
   const summaries = useMemo(() => summarizeProducts(snap, today), [snap, today])
   const actions = useDeadlineActions()
+  const caseActions = useCaseActions()
+  const hasUrgent = d.urgent.length > 0 || d.draftCases.length > 0
+  const doneCount = d.recentlyDone.length + d.recentlyClosed.length
 
   return (
     <>
@@ -92,10 +97,21 @@ export function DashboardPage() {
               </a>
             }
           >
-            {d.urgent.length > 0 ? (
+            {hasUrgent ? (
               <ul className="-my-3 divide-y divide-line" data-testid="urgent-tasks">
                 {d.urgent.map((t) => (
                   <TaskRow key={t.deadline.id} item={t} today={today} actions={actions} />
+                ))}
+                {d.draftCases.map((item) => (
+                  <CaseRow
+                    key={item.serviceCase.id}
+                    item={item}
+                    actions={
+                      <Button size="sm" variant="subtle" onClick={() => caseActions.changeStatus(item.serviceCase)} icon={<ArrowRightLeft className="size-3.5" aria-hidden />}>
+                        상태 변경
+                      </Button>
+                    }
+                  />
                 ))}
               </ul>
             ) : (
@@ -123,6 +139,38 @@ export function DashboardPage() {
               <p className="mt-3 text-[13px] text-stone-500">반품 완료·판매·폐기한 물건의 일정 {d.hiddenInactive}개는 표시하지 않습니다.</p>
             )}
           </SectionCard>
+
+          {d.activeCases.length > 0 && (
+            <SectionCard
+              title="진행 중인 관리 건"
+              icon={<ClipboardList className="size-5 text-sky-700" aria-hidden />}
+              description="반품·교환·수리처럼 아직 끝나지 않은 일입니다. 기록이 오래된 건부터 보여 줍니다."
+            >
+              <ul className="-my-3 divide-y divide-line" data-testid="active-cases">
+                {d.activeCases.map((item) => (
+                  <CaseRow
+                    key={item.serviceCase.id}
+                    item={item}
+                    actions={
+                      <>
+                        <Button
+                          size="sm"
+                          variant="subtle"
+                          onClick={() => caseActions.addRecord({ productId: item.product.id, caseId: item.serviceCase.id })}
+                          icon={<MessageSquarePlus className="size-3.5" aria-hidden />}
+                        >
+                          기록 추가
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => caseActions.changeStatus(item.serviceCase)} icon={<ArrowRightLeft className="size-3.5" aria-hidden />}>
+                          상태 변경
+                        </Button>
+                      </>
+                    }
+                  />
+                ))}
+              </ul>
+            </SectionCard>
+          )}
 
           {d.upcoming.length > 0 && (
             <SectionCard title="다가오는 일정" icon={<CalendarRange className="size-5 text-brand-600" aria-hidden />} description="30일 안에 있는 일정입니다.">
@@ -163,12 +211,12 @@ export function DashboardPage() {
             </SectionCard>
           </div>
 
-          {d.recentlyDone.length > 0 && (
+          {doneCount > 0 && (
             <details className="group rounded-2xl border border-line bg-white" data-testid="recently-done">
               <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 font-bold">
                 <CheckCheck className="size-5 text-emerald-600" aria-hidden />
                 완료된 작업
-                <span className="text-sm font-normal text-stone-500">최근 {14}일 · {d.recentlyDone.length}개</span>
+                <span className="text-sm font-normal text-stone-500">최근 {14}일 · {doneCount}개</span>
                 <span className="ml-auto text-sm font-semibold text-brand-700 group-open:hidden">펼치기</span>
                 <span className="ml-auto hidden text-sm font-semibold text-brand-700 group-open:inline">접기</span>
               </summary>
@@ -176,12 +224,16 @@ export function DashboardPage() {
                 {d.recentlyDone.map((t) => (
                   <TaskRow key={t.deadline.id} item={t} today={today} actions={actions} />
                 ))}
+                {d.recentlyClosed.map((item) => (
+                  <CaseRow key={item.serviceCase.id} item={item} />
+                ))}
               </ul>
             </details>
           )}
         </div>
       )}
       {actions.dialogs}
+      {caseActions.dialogs}
     </>
   )
 }

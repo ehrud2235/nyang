@@ -107,6 +107,7 @@ export const TIMELINE_TYPE_LABEL: Record<TimelineItemType, string> = {
   MAINTENANCE_COMPLETED: '유지보수',
   CASE_OPENED: '관리 건',
   CASE_STATUS_CHANGED: '상태 변경',
+  CASE_UPDATED: '관리 건 수정',
   CASE_NOTE: '상담·처리 기록',
   ATTACHMENT_ADDED: '첨부',
   USER_EVENT: '사건 기록',

@@ -1,4 +1,4 @@
-// 모바일(Pixel 7) 핵심 흐름: 하단 메뉴의 + 로 등록 → 상세 → 수정 → 목록, 반품 마감 처리·관리 센터
+// 모바일(Pixel 7) 핵심 흐름: 하단 메뉴의 + 로 등록 → 상세 → 수정 → 목록, 반품 마감 처리·관리 센터, 수리 접수·상태 변경
 import { expect, test } from '@playwright/test'
 import { BASE_URL, EARPHONE, fillProductForm, startFresh } from './helpers'
 
@@ -65,4 +65,39 @@ test('모바일: 반품 마감 처리 대화상자와 관리 센터가 화면 �
   await page.getByRole('tab', { name: /완료됨/ }).click()
   await expect(page.getByTestId('done-tasks').getByTestId('task-row')).toHaveCount(1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(deviceWidth)
+})
+
+test('모바일: 수리 접수·상태 변경 대화상자와 관리 건 화면이 화면 안에서 동작한다', async ({ page }) => {
+  await startFresh(page)
+  const bottomNav = page.getByRole('navigation', { name: '주 메뉴' }).last()
+  await bottomNav.getByRole('link', { name: '물건 등록' }).click()
+  await fillProductForm(page, { ...EARPHONE, name: '울트라 와이드 커브드 게이밍 모니터 34인치 한정판' })
+  await page.getByRole('button', { name: '등록하기' }).click()
+  await expect(page.getByTestId('product-name')).toBeVisible()
+
+  await page.getByRole('region', { name: '보증 및 수리' }).getByRole('button', { name: '수리 접수' }).click()
+  const form = page.getByRole('dialog', { name: '수리 접수' })
+  await form.getByLabel('제목').fill('전원이 켜졌다 꺼짐을 반복하는 증상으로 서비스센터 접수')
+  await form.getByLabel('접수번호').fill('AS-2026-1216-0001')
+  const create = form.getByRole('button', { name: '만들기' })
+  await expect(create).toBeInViewport()
+  await create.click()
+  await expect(page.getByTestId('case-status')).toHaveText('접수됨')
+
+  const deviceWidth = page.viewportSize()!.width
+  const noOverflow = async () => (await page.evaluate(() => document.documentElement.scrollWidth)) <= deviceWidth
+  expect(await noOverflow()).toBe(true)
+
+  await page.getByRole('button', { name: '상태 변경' }).click()
+  const dialog = page.getByRole('dialog', { name: '상태 변경' })
+  await expect(dialog.getByRole('radio', { name: '진행 중', exact: true })).toBeChecked()
+  const submit = dialog.getByRole('button', { name: '변경' })
+  await expect(submit).toBeInViewport()
+  await submit.click()
+  await expect(page.getByTestId('case-status')).toHaveText('진행 중')
+  expect(await noOverflow()).toBe(true)
+
+  await bottomNav.getByRole('link', { name: '대시보드' }).click()
+  await expect(page.getByTestId('active-cases').getByTestId('case-row')).toHaveCount(1)
+  expect(await noOverflow()).toBe(true)
 })
