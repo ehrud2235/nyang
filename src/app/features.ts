@@ -2,6 +2,6 @@
 export const FEATURES = {
   tasks: true, // Phase 2: 관리 센터
   archive: true, // Phase 4: 보관함
-  backup: false, // Phase 5: 백업·복구
+  backup: true, // Phase 5: 백업·복구
   demo: false, // Phase 6: 샘플 체험 모드
 } as const

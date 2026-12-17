@@ -16,3 +16,11 @@
 
 html { -webkit-text-size-adjust: 100%; }
 body { background: var(--color-paper); color: var(--color-ink); }
+
+/* PC에서 대화상자가 열려 있으면 알림을 위로 올려 대화상자 아래쪽 버튼을 가리지 않게 한다 (DEC-62) */
+@media (min-width: 64rem) {
+  body:has([aria-modal='true']) [data-toaster] {
+    top: 1rem;
+    bottom: auto;
+  }
+}

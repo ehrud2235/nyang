@@ -1,10 +1,14 @@
-import { CalendarClock, FileCheck2, ListTodo, ShieldCheck } from 'lucide-react'
+import { ArchiveRestore, CalendarClock, FileCheck2, ListTodo, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
+import { FEATURES } from '../../app/features'
 import { useWorkspace } from '../../app/WorkspaceContext'
 import { Button } from '../components/Button'
 import { Badge, Card } from '../components/display'
 import { TextField } from '../components/fields'
+import { releaseAllTabUrls } from '../components/fileActions'
 import { Logo } from '../components/icons'
+import { toast } from '../components/toast'
+import { RestoreDialog } from '../dialogs/backupDialogs'
 
 const POINTS = [
   { Icon: CalendarClock, title: '반품 마감·보증 만료를 놓치지 않게', text: '확인한 날짜를 적어 두면 임박한 일정부터 알려 줍니다.' },
@@ -44,9 +48,10 @@ function ExampleCard() {
 }
 
 export function WelcomePage() {
-  const { createWorkspace } = useWorkspace()
+  const { createWorkspace, repo, mode, reopen } = useWorkspace()
   const [name, setName] = useState('내 물건')
   const [busy, setBusy] = useState(false)
+  const [restoring, setRestoring] = useState(false)
 
   return (
     <div className="min-h-dvh bg-paper">
@@ -109,11 +114,35 @@ export function WelcomePage() {
               </div>
             </div>
           </Card>
+          {FEATURES.backup && (
+            <Card className="mt-4 p-5">
+              <h2 className="font-bold">다른 기기에서 쓰던 기록이 있나요?</h2>
+              <p className="mt-1 text-[15px] text-stone-600">[백업 파일 만들기]로 받아 둔 파일로 물건·일정·기록·첨부를 그대로 되살립니다.</p>
+              <Button className="mt-3" onClick={() => setRestoring(true)} icon={<ArchiveRestore className="size-4" aria-hidden />}>
+                백업 파일에서 복구
+              </Button>
+            </Card>
+          )}
           <div className="mt-8 lg:hidden">
             <ExampleCard />
           </div>
         </div>
       </div>
+      {restoring && repo && (
+        <RestoreDialog
+          current={null}
+          repo={repo}
+          kind={mode === 'demo' ? 'DEMO' : 'PERSONAL'}
+          onClose={() => setRestoring(false)}
+          onRestored={async (summary) => {
+            releaseAllTabUrls()
+            // 브라우저가 저장소를 임의로 비우지 않도록 요청 (RISK-01)
+            void navigator.storage?.persist?.().catch(() => false)
+            toast.success(`백업 파일에서 복구했습니다. 물건 ${summary.counts.products}개, 첨부 ${summary.counts.attachments}개`)
+            await reopen()
+          }}
+        />
+      )}
     </div>
   )
 }

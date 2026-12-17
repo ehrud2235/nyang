@@ -50,6 +50,7 @@ export function Toaster() {
     <div
       className="pointer-events-none fixed inset-x-0 top-16 z-[70] flex flex-col items-center gap-2 px-4 lg:top-auto lg:bottom-6"
       aria-live="polite"
+      data-toaster=""
     >
       {list.map((t) => {
         const { cls, Icon } = TONE[t.tone]

@@ -42,16 +42,21 @@ export interface DataBundle {
   files: StoredFile[]
 }
 
+export interface CommitOptions {
+  /** false면 '마지막 변경' 시각을 바꾸지 않는다 (백업 기록처럼 데이터가 바뀌지 않는 저장) */
+  touchActivity?: boolean
+}
+
 export interface Repository {
   readonly name: string
   getWorkspace(): Promise<Workspace | null>
   createWorkspace(input: { name: string; kind: WorkspaceKind }, now: Timestamp): Promise<Workspace>
   loadSnapshot(): Promise<Snapshot>
-  commit(changes: ChangeSet, now: Timestamp): Promise<void>
+  commit(changes: ChangeSet, now: Timestamp, options?: CommitOptions): Promise<void>
   getFile(id: string): Promise<Blob | null>
   /** 첨부 파일까지 포함한 전체 데이터 (백업용) */
   exportAll(): Promise<DataBundle>
-  /** 현재 데이터를 모두 지우고 bundle로 교체한다. 실패하면 아무것도 바뀌지 않는다. */
-  replaceAll(bundle: DataBundle, now: Timestamp): Promise<void>
+  /** 현재 데이터를 모두 지우고 bundle로 교체한다(meta는 함께 저장할 값). 실패하면 아무것도 바뀌지 않는다. */
+  replaceAll(bundle: DataBundle, now: Timestamp, meta?: Record<string, unknown>): Promise<void>
   close(): void
 }

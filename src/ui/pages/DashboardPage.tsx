@@ -1,6 +1,8 @@
 import { Activity, ArrowRightLeft, CalendarRange, CheckCheck, ClipboardList, FileText, MessageSquarePlus, PackageOpen, Plus, Siren, Sparkles } from 'lucide-react'
 import { useMemo } from 'react'
+import { FEATURES } from '../../app/features'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
+import { backupStatus } from '../../domain/backup'
 import { buildDashboard } from '../../domain/dashboard'
 import { dDayLabel, formatDate, localDateOfTimestamp, relativeDayLabel } from '../../domain/dates'
 import { summarizeProducts } from '../../domain/deadlines'
@@ -10,6 +12,7 @@ import { CaseRow } from '../components/cases'
 import { TaskRow, WarrantyBadge } from '../components/deadlines'
 import { Card, PageHeader, SectionCard } from '../components/display'
 import { ProductRow, productHref } from '../components/ProductCard'
+import { BackupReminderRow } from '../dialogs/backupDialogs'
 import { useCaseActions } from '../dialogs/caseDialogs'
 import { useDeadlineActions } from '../dialogs/deadlineDialogs'
 
@@ -60,6 +63,9 @@ export function DashboardPage() {
   const actions = useDeadlineActions()
   const caseActions = useCaseActions()
   const hasUrgent = d.urgent.length > 0 || d.draftCases.length > 0
+  // 백업 권장: 바뀐 내용이 있고 마지막 백업(없으면 만든 날)에서 14일이 지났을 때 (DEC-59)
+  const backup = useMemo(() => backupStatus(snap, today), [snap, today])
+  const showBackup = FEATURES.backup && backup.due
   const doneCount = d.recentlyDone.length + d.recentlyClosed.length
 
   return (
@@ -113,27 +119,35 @@ export function DashboardPage() {
                     }
                   />
                 ))}
+                {showBackup && <BackupReminderRow status={backup} />}
               </ul>
             ) : (
-              <div className="flex items-start gap-3 rounded-xl bg-emerald-50/60 p-4" data-testid="no-urgent">
-                <Sparkles className="mt-0.5 size-5 shrink-0 text-emerald-600" aria-hidden />
-                <div className="text-[15px]">
-                  <p className="font-semibold">급한 일이 없어요</p>
-                  {d.next ? (
-                    <p className="mt-0.5 text-sm text-stone-600">
-                      다음 일정: {DEADLINE_TYPE_LABEL[d.next.deadline.type]} ·{' '}
-                      <a href={productHref(d.next.product.id)} className="font-semibold hover:underline">
-                        {d.next.product.name}
-                      </a>{' '}
-                      · {formatDate(d.next.deadline.dueDate)} ({dDayLabel(d.next.daysLeft)})
-                    </p>
-                  ) : (
-                    d.upcoming.length === 0 && (
-                      <p className="mt-0.5 text-sm text-stone-600">반품 마감일이나 보증 기간을 등록하면 다가올 때 여기에 알려 드립니다.</p>
-                    )
-                  )}
+              <>
+                <div className="flex items-start gap-3 rounded-xl bg-emerald-50/60 p-4" data-testid="no-urgent">
+                  <Sparkles className="mt-0.5 size-5 shrink-0 text-emerald-600" aria-hidden />
+                  <div className="text-[15px]">
+                    <p className="font-semibold">급한 일이 없어요</p>
+                    {d.next ? (
+                      <p className="mt-0.5 text-sm text-stone-600">
+                        다음 일정: {DEADLINE_TYPE_LABEL[d.next.deadline.type]} ·{' '}
+                        <a href={productHref(d.next.product.id)} className="font-semibold hover:underline">
+                          {d.next.product.name}
+                        </a>{' '}
+                        · {formatDate(d.next.deadline.dueDate)} ({dDayLabel(d.next.daysLeft)})
+                      </p>
+                    ) : (
+                      d.upcoming.length === 0 && (
+                        <p className="mt-0.5 text-sm text-stone-600">반품 마감일이나 보증 기간을 등록하면 다가올 때 여기에 알려 드립니다.</p>
+                      )
+                    )}
+                  </div>
                 </div>
-              </div>
+                {showBackup && (
+                  <ul className="mt-3 border-t border-line">
+                    <BackupReminderRow status={backup} />
+                  </ul>
+                )}
+              </>
             )}
             {d.hiddenInactive > 0 && (
               <p className="mt-3 text-[13px] text-stone-500">반품 완료·판매·폐기한 물건의 일정 {d.hiddenInactive}개는 표시하지 않습니다.</p>

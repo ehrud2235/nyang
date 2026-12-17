@@ -16,7 +16,7 @@ import type {
   WorkspaceKind,
 } from '../domain/types'
 import { newId } from '../domain/ids'
-import { RECORD_STORES, type ChangeSet, type DataBundle, type RecordStore, type Repository } from './repository'
+import { RECORD_STORES, type ChangeSet, type CommitOptions, type DataBundle, type RecordStore, type Repository } from './repository'
 
 export const DB_VERSION = 1
 
@@ -149,7 +149,7 @@ export class IdbRepository implements Repository {
     }
   }
 
-  async commit(changes: ChangeSet, now: Timestamp): Promise<void> {
+  async commit(changes: ChangeSet, now: Timestamp, options: CommitOptions = {}): Promise<void> {
     const touched = new Set<string>(['meta'])
     for (const s of Object.keys(changes.put ?? {})) touched.add(s)
     for (const s of Object.keys(changes.delete ?? {})) touched.add(s)
@@ -168,7 +168,7 @@ export class IdbRepository implements Repository {
       for (const [key, value] of Object.entries(changes.meta ?? {})) {
         pending.push(tx.objectStore('meta').put({ key, value }))
       }
-      pending.push(tx.objectStore('meta').put({ key: 'activity', value: { lastModifiedAt: now } satisfies ActivityMeta }))
+      if (options.touchActivity !== false) pending.push(tx.objectStore('meta').put({ key: 'activity', value: { lastModifiedAt: now } satisfies ActivityMeta }))
     } catch (error) {
       await abortQuietly(tx, pending)
       throw error
@@ -198,13 +198,16 @@ export class IdbRepository implements Repository {
     return { workspace, products, deadlines, cases, events, attachments, files }
   }
 
-  async replaceAll(bundle: DataBundle, now: Timestamp): Promise<void> {
+  async replaceAll(bundle: DataBundle, now: Timestamp, extraMeta: Record<string, unknown> = {}): Promise<void> {
     const tx = this.db.transaction(ALL_STORES as unknown as (typeof ALL_STORES)[number][], 'readwrite')
     const pending: Promise<unknown>[] = []
     try {
       for (const s of RECORD_STORES) pending.push(tx.objectStore(s).clear())
       const put = <K extends RecordStore>(store: K, items: DataBundle[K]) => {
-        for (const item of items as { id: string }[]) pending.push(tx.objectStore(store).put(item as never))
+        for (const item of items as { id: string }[]) {
+          if (!item || typeof item.id !== 'string' || !item.id) throw new Error(`잘못된 레코드(${store})`)
+          pending.push(tx.objectStore(store).put(item as never))
+        }
       }
       put('products', bundle.products)
       put('deadlines', bundle.deadlines)
@@ -215,6 +218,7 @@ export class IdbRepository implements Repository {
       const meta = tx.objectStore('meta')
       pending.push(meta.put({ key: 'workspace', value: bundle.workspace }))
       pending.push(meta.put({ key: 'activity', value: { lastModifiedAt: now } satisfies ActivityMeta }))
+      for (const [key, value] of Object.entries(extraMeta)) pending.push(meta.put({ key, value }))
     } catch (error) {
       await abortQuietly(tx, pending)
       throw error

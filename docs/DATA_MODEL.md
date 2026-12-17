@@ -264,10 +264,10 @@ Product 1 ─ * Attachment (caseId 선택) 1 ─ 1 StoredFile
   "format": "afterbuy-backup",
   "version": 1,
   "schemaVersion": 1,
-  "exportedAt": "2026-12-16T09:00:00.000Z",
+  "exportedAt": "2026-12-16T01:00:12.345Z",
   "workspace": { "id": "…", "name": "내 물건", "createdAt": "…" },
-  "counts": { "products": 3, "deadlines": 4, "cases": 1, "events": 12, "attachments": 2, "fileBytes": 183020 },
-  "checksum": { "algorithm": "SHA-256", "value": "<JSON.stringify(data)의 SHA-256>" },
+  "counts": { "products": 3, "deadlines": 4, "cases": 1, "events": 12, "attachments": 2, "files": 2, "fileBytes": 183020 },
+  "checksum": { "algorithm": "SHA-256", "scope": "records+file-manifest", "value": "<64자 16진수>" },
   "data": {
     "products": [], "deadlines": [], "cases": [], "events": [], "attachments": [],
     "files": [{ "id": "…", "mimeType": "image/jpeg", "size": 1024, "sha256": "…", "base64": "…" }]
@@ -275,17 +275,24 @@ Product 1 ─ * Attachment (caseId 선택) 1 ─ 1 StoredFile
 }
 ```
 
-검증 순서:
-1. 크기 제한
-2. JSON 파싱
-3. format/version 확인
-4. 전체 체크섬 확인
-5. 레코드별 스키마 검증
-6. ID 중복 확인
-7. 참조 무결성 확인(일정·건·이벤트·첨부 → 제품, 첨부 → 파일)
-8. 파일별 SHA-256 확인
+- 파일: UTF-8(BOM 없음), 두 칸 들여쓰기, 이름 `afterbuy-backup-YYYYMMDD-HHmm.json`(지역 시각). `data`의 레코드는 저장소의 레코드를 그대로 담는다.
+- `files[].id`는 첨부의 `fileRef`, `size`·`sha256`은 실제 파일 내용 기준이다. 저장된 내용이 첨부 정보의 SHA-256과 다르면(손상) 있는 그대로 넣고 만들 때 알린다.
+- **체크섬(DEC-55):** 키를 정렬한 JSON(공백 없음, 값이 없는 키 제외)으로 `{products, deadlines, cases, events, attachments, files: [{id, mimeType, size, sha256}]}`를 만들어 SHA-256을 계산한다. 파일 내용(base64)은 넣지 않는다. 파일 내용은 파일별 SHA-256으로 확인하며, 그 SHA-256이 체크섬에 들어 있으므로 내용을 바꾸면 둘 중 하나가 반드시 맞지 않는다. 키 순서·들여쓰기를 바꿔 다시 저장한 파일도 같은 체크섬이 나온다.
+- `counts`는 안내용이다. 체크섬에 들지 않으며, 실제 개수와 다르면 경고만 한다.
+- 메타 `backup`: `{ lastBackupAt, lastRestoreAt }`. 백업 파일을 만들면 `lastBackupAt`(만들기 시작한 시각, '마지막 변경'은 바꾸지 않음), 복구하면 `lastRestoreAt`. 전체 교체 복구는 둘 다 복구 시각으로 둔다(DEC-58).
 
-하나라도 실패하면 복구하지 않는다. 문제 레코드 제외 옵션은 예외다(ARCHITECTURE §6).
+검증 순서 (앞의 1~4에서 걸리면 파일 전체를 쓰지 않는다):
+1. 크기: 0바이트 `EMPTY`, 1 GiB 초과 `TOO_LARGE`
+2. JSON: 첫 글자가 `{`가 아니면 `NOT_JSON`(UTF-8 BOM 허용), 문자열 중간에서 끝나거나 파싱 실패 `TRUNCATED`, UTF-8이 아니면 `BAD_ENCODING`. 128 KB가 넘는 문자열 값은 따로 떼어 읽는다(DEC-55). 기록 부분 200 MB, 값 하나 64 MB를 넘으면 `TOO_MUCH_TEXT`·`VALUE_TOO_LONG`
+3. 형식·버전: `format`이 다르면 `NOT_BACKUP`, `version`·`schemaVersion`이 앱보다 새로우면 `NEWER_VERSION`, 머리 정보·체크섬·`data` 배열이 없거나 틀리면 `BAD_HEADER`
+4. 체크섬 `CHECKSUM`
+5. 레코드 형식(`SCHEMA`): 정해진 필드만 남긴다. 없는 선택 필드는 null → 빈 글자 → 빈 목록 순으로 채운다(예전 버전 백업 대비)
+6. ID 중복: 내용까지 같으면 하나만 남기고 경고(`SAME_DUPLICATE`), 내용이 다르면 모두 문제(`DUPLICATE`)
+7. 파일별 크기·SHA-256: 맞지 않으면 손상 파일
+8. 참조 무결성: 물건 없음(`MISSING_PRODUCT`), 파일 없음·손상·정보 불일치·공유(`MISSING_FILE`·`FILE_DAMAGED`·`FILE_MISMATCH`·`SHARED_FILE`), 없는 관리 건·일정·첨부로의 연결(`BROKEN_LINK`), 첨부가 모두 빠지는 첨부 기록(`EMPTY_EVENT`), 아무 첨부도 쓰지 않는 파일(`ORPHAN_FILE`, 경고), 머리 개수 불일치(`COUNTS`, 경고)
+
+파일별 SHA-256(7)을 참조 확인(8)보다 먼저 하는 것은 손상된 파일을 "어느 물건의 어느 첨부인지"로 알리기 위해서다(Phase 0 문서의 7·8 순서를 바꿈).
+5~8의 오류(error)가 하나라도 있으면 그대로는 복구하지 않는다. 사용자가 "문제 항목을 빼고 복구"를 고르면 DEC-57에 따라 빼거나 연결을 풀고 복구한다. 경고(warning)는 복구에 지장이 없다.
 
 ## 7. 설계서 이름 대응표
 
