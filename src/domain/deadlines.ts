@@ -1,9 +1,10 @@
 // 일정에서 파생하는 값: 남은 일수, 긴급도, 보증 상태, 할 일 목록 (DATA_MODEL §4)
 // 모든 날짜는 사용자가 입력한 값이다. 여기서는 오늘과의 거리만 계산하고 권리·조건을 판단하지 않는다(POL-02).
 import { isOpenCase } from './cases'
-import { addDays, diffDays } from './dates'
+import { addDays, addInterval, diffDays } from './dates'
+import { REPEAT_UNIT_LABEL } from './labels'
 import { ACTIVE_PRODUCT_STATUSES } from './types'
-import type { Deadline, DeadlineType, LocalDate, Product, Snapshot } from './types'
+import type { Deadline, DeadlineType, LocalDate, Product, Repeat, RepeatUnit, Snapshot, TimelineEvent } from './types'
 
 /** 유형별 '임박' 기준(일) */
 export const SOON_WINDOW: Record<DeadlineType, number> = {
@@ -192,4 +193,84 @@ export function summarizeProducts(snapshot: Snapshot, today: LocalDate): Map<str
     })
   }
   return result
+}
+
+// ───────────────────────── 처리 기록·유지보수 ─────────────────────────
+
+const RESOLUTION_EVENTS = new Set(['DEADLINE_COMPLETED', 'MAINTENANCE_COMPLETED'])
+
+/** 일정의 가장 최근 처리 기록 (완료·건너뜀·유지보수 완료) */
+export function latestResolutionEvent(snapshot: Snapshot, deadlineId: string): TimelineEvent | null {
+  let latest: TimelineEvent | null = null
+  for (const e of snapshot.events) {
+    if (e.deadlineId !== deadlineId || !RESOLUTION_EVENTS.has(e.type)) continue
+    if (!latest || e.createdAt > latest.createdAt) latest = e
+  }
+  return latest
+}
+
+export interface ResolutionInfo {
+  note: string
+  /** 유지보수 완료 비용 */
+  cost: number | null
+  /** 처리하면서 정한 다음 예정일 */
+  nextDueDate: LocalDate | null
+}
+
+/** 처리 기록에 남긴 메모·비용·다음 예정일 (처리 메모는 일정의 메모와 따로 둔다, DEC-28) */
+export function resolutionOf(snapshot: Snapshot, deadlineId: string): ResolutionInfo {
+  const data = latestResolutionEvent(snapshot, deadlineId)?.data ?? {}
+  return {
+    note: typeof data.note === 'string' ? data.note : '',
+    cost: typeof data.cost === 'number' ? data.cost : null,
+    nextDueDate: typeof data.nextDueDate === 'string' ? data.nextDueDate : null,
+  }
+}
+
+const EVERY_ONE: Record<RepeatUnit, string> = { DAY: '매일', WEEK: '매주', MONTH: '매월', YEAR: '매년' }
+
+/** "6개월마다", 주기가 1이면 "매월" */
+export function repeatLabel(repeat: Repeat): string {
+  return repeat.every === 1 ? EVERY_ONE[repeat.unit] : `${repeat.every}${REPEAT_UNIT_LABEL[repeat.unit]}마다`
+}
+
+/**
+ * 반복 유지보수의 다음 예정일 제안 (DEC-08: 제안만 하고, 사용자가 확인·수정한 값을 저장한다).
+ * - 완료: 완료한 날 + 주기
+ * - 건너뜀: 원래 예정일에서 주기를 이어 가되, 처리한 날 이후가 되는 첫 날짜
+ * 반복이 없거나 유지보수가 아니면 null
+ */
+export function suggestNextDue(deadline: Pick<Deadline, 'type' | 'dueDate' | 'repeat'>, status: 'DONE' | 'SKIPPED', resolvedOn: LocalDate): LocalDate | null {
+  if (deadline.type !== 'MAINTENANCE' || !deadline.repeat) return null
+  const { every, unit } = deadline.repeat
+  if (status === 'DONE') return addInterval(resolvedOn, every, unit)
+  // 매번 원래 날짜에서 계산해 월말 보정이 쌓이지 않게 한다 (1/31 → 2/28 → 3/31)
+  for (let k = 1; k <= 10_000; k++) {
+    const next = addInterval(deadline.dueDate, every * k, unit)
+    if (next > resolvedOn) return next
+  }
+  return addInterval(resolvedOn, every, unit)
+}
+
+export interface MaintenanceRecord {
+  deadline: Deadline
+  resolution: ResolutionInfo
+}
+
+/** 제품의 유지보수 처리 이력 (처리한 날짜 최신순). 되돌린 처리는 일정이 다시 열려 있으므로 빠진다 */
+export function maintenanceHistory(snapshot: Snapshot, productId: string): MaintenanceRecord[] {
+  return snapshot.deadlines
+    .filter((d) => d.productId === productId && d.type === 'MAINTENANCE' && d.status !== 'OPEN')
+    .sort((a, b) => (b.completedDate ?? '').localeCompare(a.completedDate ?? '') || b.updatedAt.localeCompare(a.updatedAt))
+    .map((deadline) => ({ deadline, resolution: resolutionOf(snapshot, deadline.id) }))
+}
+
+/** 같은 제품·같은 이름의 유지보수를 마지막으로 완료한 날 ("지난번 완료") */
+export function lastDoneOf(snapshot: Snapshot, deadline: Deadline): LocalDate | null {
+  let last: LocalDate | null = null
+  for (const d of snapshot.deadlines) {
+    if (d.id === deadline.id || d.productId !== deadline.productId || d.type !== 'MAINTENANCE' || d.status !== 'DONE' || d.title !== deadline.title) continue
+    if (d.completedDate && (!last || d.completedDate > last)) last = d.completedDate
+  }
+  return last
 }

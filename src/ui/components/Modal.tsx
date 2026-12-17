@@ -20,7 +20,7 @@ export function Modal({ title, onClose, children, footer, size = 'md', onSubmit 
   const panelRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
-    const first = panelRef.current?.querySelector<HTMLElement>('input, select, textarea, [data-autofocus]')
+    const first = panelRef.current?.querySelector<HTMLElement>('input:not([type=file]), select, textarea, [data-autofocus]')
     ;(first ?? panelRef.current)?.focus()
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

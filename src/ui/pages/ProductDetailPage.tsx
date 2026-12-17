@@ -1,15 +1,46 @@
-import { ArrowDownUp, CalendarClock, ClipboardList, Flag, History, ListTodo, PackageX, Pencil, Plus, ReceiptText, RotateCcw, ShieldCheck, Tag, Trash2 } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import {
+  ArrowDownUp,
+  CalendarClock,
+  ClipboardList,
+  Flag,
+  History,
+  ListTodo,
+  PackageX,
+  Paperclip,
+  Pencil,
+  Plus,
+  ReceiptText,
+  RotateCcw,
+  ShieldCheck,
+  Tag,
+  Trash2,
+  Upload,
+  Wrench,
+} from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { FEATURES } from '../../app/features'
 import { navigate } from '../../app/router'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
 import { RETURN_SIDE_TYPES, closedCases, openCases, type CaseItem } from '../../domain/cases'
 import { formatDate, formatTimestamp } from '../../domain/dates'
-import { SOON_WINDOW, UPCOMING_DAYS, compareTasks, daysLeft, isActiveProduct, isUrgent, urgencyOf, warrantyOf } from '../../domain/deadlines'
+import { totalBytes } from '../../domain/attachments'
+import {
+  SOON_WINDOW,
+  UPCOMING_DAYS,
+  compareTasks,
+  daysLeft,
+  isActiveProduct,
+  isUrgent,
+  maintenanceHistory,
+  urgencyOf,
+  warrantyOf,
+  type MaintenanceRecord,
+} from '../../domain/deadlines'
 import { josa } from '../../domain/korean'
 import { CATEGORY_LABEL, DEADLINE_SOURCE_LABEL, PRODUCT_STATUS_LABEL, formatBytes, formatWon } from '../../domain/labels'
 import type { CaseType, Deadline, LocalDate } from '../../domain/types'
 import { deleteProduct, getProductDetail, summarizeProductDeletion } from '../../services/productService'
+import { GroupedAttachmentList } from '../components/attachments'
 import { Button, LinkButton } from '../components/Button'
 import { CaseRow, CaseStatusBadge, CaseTypeBadge, caseHref } from '../components/cases'
 import { DeadlineItem, DueBadge, TypeBadge, WarrantyBadge, type DeadlineActionHandlers } from '../components/deadlines'
@@ -18,6 +49,7 @@ import { CategoryIcon } from '../components/icons'
 import { askConfirm } from '../components/Modal'
 import { Timeline, useTimelineOrder } from '../components/Timeline'
 import { useTimelineExtra } from '../components/timelineExtra'
+import { useAttachmentActions } from '../dialogs/attachmentDialogs'
 import { useCaseActions, type CaseActions } from '../dialogs/caseDialogs'
 import { useDeadlineActions } from '../dialogs/deadlineDialogs'
 import { NotFoundPage } from './NotFoundPage'
@@ -107,6 +139,45 @@ function WarrantyItem({ deadline, today, actions }: { deadline: Deadline; today:
   )
 }
 
+const HISTORY_PREVIEW = 3
+
+/** 유지보수 완료 이력: 최근 3건, 나머지는 펼쳐 본다 */
+function MaintenanceHistory({ records, today, actions }: { records: MaintenanceRecord[]; today: LocalDate; actions: DeadlineActionHandlers }) {
+  const [all, setAll] = useState(false)
+  const shown = all ? records : records.slice(0, HISTORY_PREVIEW)
+  return (
+    <div className="mt-4 border-t border-line pt-3" data-testid="maintenance-history">
+      <h3 className="text-sm font-bold text-stone-700">
+        완료 이력 <span className="font-semibold tabular-nums text-stone-500">{records.length}건</span>
+      </h3>
+      <ul className="divide-y divide-line">
+        {shown.map(({ deadline: d, resolution: r }) => (
+          <li key={d.id} className="py-2.5" data-testid="maintenance-record" data-status={d.status}>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-semibold">{d.title}</span>
+              <DueBadge deadline={d} today={today} />
+              {r.cost !== null && <span className="text-sm tabular-nums text-stone-700">비용 {formatWon(r.cost)}</span>}
+              <Button size="sm" variant="ghost" className="ml-auto h-8 px-2" onClick={() => actions.reopen(d)} icon={<RotateCcw className="size-3.5" aria-hidden />}>
+                되돌리기
+              </Button>
+            </div>
+            <p className="text-[13px] text-stone-500">
+              예정일 {formatDate(d.dueDate, false)}
+              {r.nextDueDate && ` · 다음 예정일 ${formatDate(r.nextDueDate, false)}`}
+            </p>
+            {r.note && <p className="mt-0.5 whitespace-pre-line text-sm text-stone-600">메모: {r.note}</p>}
+          </li>
+        ))}
+      </ul>
+      {records.length > HISTORY_PREVIEW && (
+        <Button size="sm" variant="ghost" className="mt-1" onClick={() => setAll((v) => !v)}>
+          {all ? '최근 이력만 보기' : `이력 ${records.length - HISTORY_PREVIEW}건 더 보기`}
+        </Button>
+      )}
+    </div>
+  )
+}
+
 export function ProductDetailPage({ productId }: { productId: string }) {
   const snap = useSnapshot()
   const { run, today } = useWorkspace()
@@ -120,16 +191,25 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
   const actions = useDeadlineActions()
   const caseActions = useCaseActions()
-  const renderExtra = useTimelineExtra({ showCaseLink: true, onEdit: caseActions.editRecord, onDelete: (e) => void caseActions.removeRecord(e) })
+  const files = useAttachmentActions()
+  const renderExtra = useTimelineExtra({
+    showCaseLink: true,
+    onEdit: caseActions.editRecord,
+    onDelete: (e) => void caseActions.removeRecord(e),
+    onOpenAttachment: files.open,
+  })
+  const caseMap = useMemo(() => new Map(snap.cases.map((c) => [c.id, c])), [snap.cases])
+  const history = useMemo(() => maintenanceHistory(snap, productId), [snap, productId])
 
   if (!detail) return <NotFoundPage message="이 물건을 찾을 수 없습니다." />
-  const { product, timeline, deadlines } = detail
+  const { product, timeline, deadlines, attachments } = detail
   const returnCases = cases.all.filter((i) => RETURN_SIDE_TYPES.includes(i.serviceCase.type))
   const repairCases = cases.all.filter((i) => !RETURN_SIDE_TYPES.includes(i.serviceCase.type))
   const items = newestFirst ? [...timeline].reverse() : timeline
   const returns = deadlines.filter((d) => d.type === 'RETURN_DEADLINE').sort(byDue)
   const warranties = deadlines.filter((d) => d.type === 'WARRANTY_END').sort(byDue)
   const reminders = deadlines.filter((d) => d.type === 'CUSTOM_REMINDER').sort(byDue)
+  const maintenance = deadlines.filter((d) => d.type === 'MAINTENANCE' && d.status === 'OPEN').sort(byDue)
   const warranty = warrantyOf(deadlines, today)
   // 30일 안에 챙길 일만 위에 모아 보여 준다 (먼 보증 만료는 보증 기간 칸과 머리글 배지로 충분). 사용하지 않는 물건은 생략
   const inactive = !isActiveProduct(product)
@@ -240,7 +320,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             {nextTasks.map((t) => (
               <li key={t.deadline.id} className="flex flex-wrap items-center gap-2 text-[15px]">
                 <TypeBadge type={t.deadline.type} />
-                {t.deadline.type === 'CUSTOM_REMINDER' && <span className="font-semibold">{t.deadline.title}</span>}
+                {(t.deadline.type === 'CUSTOM_REMINDER' || t.deadline.type === 'MAINTENANCE') && <span className="font-semibold">{t.deadline.title}</span>}
                 <span className="tabular-nums">{formatDate(t.deadline.dueDate)}</span>
                 <DueBadge deadline={t.deadline} today={today} />
               </li>
@@ -258,9 +338,10 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         </section>
       )}
 
+      {/* 모바일은 한 줄로 설계서 순서(구매·반품·보증·첨부·유지보수·기본 정보·타임라인), PC는 왼쪽 일정·오른쪽 첨부와 타임라인 */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-        <div className="space-y-5">
-          <SectionCard title="구매 정보" icon={<ReceiptText className="size-5 text-brand-600" aria-hidden />}>
+        <div className="contents lg:block lg:space-y-5">
+          <SectionCard className="order-1" title="구매 정보" icon={<ReceiptText className="size-5 text-brand-600" aria-hidden />}>
             <dl className="divide-y divide-line" data-testid="purchase-info">
               <InfoRow label="구매일">{product.purchaseDate ? formatDate(product.purchaseDate) : <Empty />}</InfoRow>
               <InfoRow label="구매가격">{product.purchasePrice !== null ? formatWon(product.purchasePrice) : <Empty />}</InfoRow>
@@ -269,6 +350,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           </SectionCard>
 
           <SectionCard
+            className="order-2"
             id="return"
             title="반품 및 교환"
             icon={<RotateCcw className="size-5 text-brand-600" aria-hidden />}
@@ -308,6 +390,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           </SectionCard>
 
           <SectionCard
+            className="order-3"
             id="warranty"
             title="보증 및 수리"
             icon={<ShieldCheck className="size-5 text-brand-600" aria-hidden />}
@@ -352,27 +435,54 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           </SectionCard>
 
           <SectionCard
-            id="reminders"
-            title="할 일"
-            icon={<ListTodo className="size-5 text-brand-600" aria-hidden />}
+            className="order-5"
+            id="maintenance"
+            title="유지보수 및 할 일"
+            icon={<Wrench className="size-5 text-brand-600" aria-hidden />}
             actions={
-              <Button size="sm" variant="ghost" onClick={() => actions.create('CUSTOM_REMINDER', product.id)} icon={<Plus className="size-4" aria-hidden />}>
-                할 일 추가
-              </Button>
+              <>
+                <Button size="sm" variant="ghost" onClick={() => actions.create('MAINTENANCE', product.id)} icon={<Plus className="size-4" aria-hidden />}>
+                  유지보수 추가
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => actions.create('CUSTOM_REMINDER', product.id)} icon={<Plus className="size-4" aria-hidden />}>
+                  할 일 추가
+                </Button>
+              </>
             }
           >
-            {reminders.length > 0 ? (
-              <ul className="divide-y divide-line" data-testid="reminder-list">
-                {reminders.map((d) => (
+            <h3 className="mb-1 flex items-center gap-1.5 text-sm font-bold text-stone-700">유지보수 일정</h3>
+            {maintenance.length > 0 ? (
+              <ul className="divide-y divide-line" data-testid="maintenance-list">
+                {maintenance.map((d) => (
                   <DeadlineItem key={d.id} deadline={d} today={today} actions={actions} label={d.title} />
                 ))}
               </ul>
             ) : (
-              <SectionEmpty>판매자 문의, 서류 챙기기처럼 이 물건과 관련해 챙길 일을 날짜와 함께 적어 두세요.</SectionEmpty>
+              <SectionEmpty>
+                {history.length > 0
+                  ? '예정된 유지보수가 없습니다. 다음에 할 일이 있으면 [유지보수 추가]로 등록하세요.'
+                  : '필터 교체·점검·소모품 교체처럼 주기적으로 할 일을 등록해 두세요. 반복 주기를 정하면 완료할 때 다음 날짜를 제안합니다.'}
+              </SectionEmpty>
             )}
+            {history.length > 0 && <MaintenanceHistory records={history} today={today} actions={actions} />}
+            <div className="mt-4 border-t border-line pt-3">
+              <h3 className="mb-1 flex items-center gap-1.5 text-sm font-bold text-stone-700">
+                <ListTodo className="size-4 text-stone-500" aria-hidden />
+                할 일
+              </h3>
+              {reminders.length > 0 ? (
+                <ul className="divide-y divide-line" data-testid="reminder-list">
+                  {reminders.map((d) => (
+                    <DeadlineItem key={d.id} deadline={d} today={today} actions={actions} label={d.title} />
+                  ))}
+                </ul>
+              ) : (
+                <SectionEmpty>판매자 문의, 서류 챙기기처럼 이 물건과 관련해 챙길 일을 날짜와 함께 적어 두세요.</SectionEmpty>
+              )}
+            </div>
           </SectionCard>
 
-          <SectionCard title="기본 정보" icon={<Tag className="size-5 text-brand-600" aria-hidden />}>
+          <SectionCard className="order-6" title="기본 정보" icon={<Tag className="size-5 text-brand-600" aria-hidden />}>
             <dl className="divide-y divide-line">
               <InfoRow label="제조사">{product.brand || <Empty />}</InfoRow>
               <InfoRow label="모델명">{product.modelName || <Empty />}</InfoRow>
@@ -384,8 +494,28 @@ export function ProductDetailPage({ productId }: { productId: string }) {
           </SectionCard>
         </div>
 
-        <div>
+        <div className="contents lg:block lg:space-y-5">
           <SectionCard
+            className="order-4"
+            id="files"
+            title="첨부 자료"
+            icon={<Paperclip className="size-5 text-brand-600" aria-hidden />}
+            description={attachments.length > 0 ? `${attachments.length}개 · ${formatBytes(totalBytes(attachments))}` : undefined}
+            actions={
+              <Button size="sm" onClick={() => files.upload({ productId: product.id })} icon={<Upload className="size-4" aria-hidden />}>
+                파일 추가
+              </Button>
+            }
+          >
+            {attachments.length > 0 ? (
+              <GroupedAttachmentList attachments={attachments} handlers={files} cases={caseMap} />
+            ) : (
+              <SectionEmpty>영수증·보증서·제품 사진을 올려 두면 보증·수리 때 바로 찾을 수 있어요. 사진·PDF·문서를 20MB까지 올릴 수 있습니다.</SectionEmpty>
+            )}
+          </SectionCard>
+
+          <SectionCard
+            className="order-7"
             title="전체 타임라인"
             icon={<History className="size-5 text-brand-600" aria-hidden />}
             description="구매부터 수정·일정·수리 기록까지 날짜 순서로 보여 줍니다."
@@ -408,6 +538,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       </div>
       {actions.dialogs}
       {caseActions.dialogs}
+      {files.dialogs}
     </>
   )
 }

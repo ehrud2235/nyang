@@ -1,8 +1,8 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { navigate } from '../../app/router'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
 import { CATEGORY_LABEL, PRODUCT_STATUS_LABEL } from '../../domain/labels'
-import { CATEGORIES, PRODUCT_STATUSES, type Product } from '../../domain/types'
+import { CATEGORIES, PRODUCT_STATUSES, type AttachmentKind, type Product } from '../../domain/types'
 import {
   emptyProductForm,
   emptyRegistrationExtras,
@@ -17,6 +17,7 @@ import { registerProduct, updateProduct } from '../../services/productService'
 import { Button, LinkButton } from '../components/Button'
 import { Card, PageHeader } from '../components/display'
 import { DateField, MoneyField, SelectField, TextAreaField, TextField, focusFirstError } from '../components/fields'
+import { FilePicker, KindField, attachProblem, defaultKind, selectedFiles, skippedNote, useDuplicates, usePendingFiles } from '../components/FilePicker'
 import { toast } from '../components/toast'
 import { NotFoundPage } from './NotFoundPage'
 
@@ -35,6 +36,7 @@ const FIELD_ORDER = [
   'warrantyStartDate',
   'warrantyEndDate',
   'warrantyProvider',
+  'files',
 ]
 
 function unique(values: string[]): string[] {
@@ -50,6 +52,12 @@ export function ProductFormPage({ productId }: { productId?: string }) {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [saving, setSaving] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
+  const pending = usePendingFiles()
+  const [kind, setKind] = useState<AttachmentKind>(() => defaultKind())
+  const files = selectedFiles(pending.items, useDuplicates(pending.items, null))
+  // 파일을 다시 고르면 지난 파일 오류(공간 부족 등)는 지운다
+  const pendingCount = pending.items.length
+  useEffect(() => setErrors(({ files: _f, ...rest }) => rest), [pendingCount])
   const places = useMemo(() => unique(snap.products.map((p) => p.purchasePlace)), [snap.products])
   const brands = useMemo(() => unique(snap.products.map((p) => p.brand)), [snap.products])
 
@@ -89,7 +97,15 @@ export function ProductFormPage({ productId }: { productId?: string }) {
       toast.success(r.value.diff.length ? '변경 내용을 저장했습니다' : '변경된 내용이 없습니다')
       navigate({ name: 'product', id: existing.id }, { replace: true })
     } else {
-      const r = await run((ctx) => registerProduct(ctx, values, extras), { success: '물건을 등록했습니다' })
+      const problem = await attachProblem(pending, files)
+      if (problem) {
+        setSaving(false)
+        return showErrors({ files: problem })
+      }
+      const batch = files.length > 0 ? { files, kind } : undefined
+      const r = await run((ctx) => registerProduct(ctx, values, extras, batch), {
+        success: `물건을 등록했습니다${files.length > 0 ? ` · 파일 ${files.length}개 첨부` : ''}${skippedNote(pending, files)}`,
+      })
       setSaving(false)
       if (!r.ok) return r.fields && showErrors(r.fields)
       navigate({ name: 'product', id: (r.value as Product).id }, { replace: true })
@@ -173,6 +189,19 @@ export function ProductFormPage({ productId }: { productId?: string }) {
           </Card>
         )}
 
+        {!existing && (
+          <Card className="p-5">
+            <h2 className="text-base font-bold">증빙 자료 (선택)</h2>
+            <p className="mb-4 mt-1 text-[13px] leading-relaxed text-stone-500">
+              영수증·보증서·제품 사진을 함께 올려 두면 반품·수리 때 바로 꺼내 볼 수 있습니다. 나중에 물건 상세나 보관함에서 올려도 됩니다.
+            </p>
+            <div className="space-y-4">
+              <FilePicker pending={pending} productId={null} error={errors.files} />
+              {pending.items.length > 0 && <KindField value={kind} onChange={setKind} />}
+            </div>
+          </Card>
+        )}
+
         <datalist id="place-options">
           {places.map((p) => (
             <option key={p} value={p} />
@@ -186,8 +215,8 @@ export function ProductFormPage({ productId }: { productId?: string }) {
 
         <div className="sticky bottom-20 z-10 flex justify-end gap-2 rounded-2xl border border-line bg-white/95 p-3 shadow-lg backdrop-blur lg:bottom-4">
           <LinkButton href={cancelHref}>취소</LinkButton>
-          <Button type="submit" variant="primary" disabled={saving} className="min-w-28">
-            {saving ? '저장 중…' : existing ? '변경 내용 저장' : '등록하기'}
+          <Button type="submit" variant="primary" disabled={saving || pending.busy} className="min-w-28">
+            {saving ? '저장 중…' : pending.busy ? '파일 확인 중…' : existing ? '변경 내용 저장' : '등록하기'}
           </Button>
         </div>
       </form>

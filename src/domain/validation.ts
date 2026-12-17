@@ -2,8 +2,8 @@
 import { formatDate, isValidLocalDate } from './dates'
 import { withJosa } from './korean'
 import { DEADLINE_DEFAULT_TITLE } from './labels'
-import { CASE_STATUSES, CASE_TYPES, CATEGORIES, DEADLINE_TYPES, PRODUCT_STATUSES } from './types'
-import type { CaseStatus, CaseType, Category, Deadline, DeadlineType, LocalDate, Product, ProductStatus, ServiceCase } from './types'
+import { CASE_STATUSES, CASE_TYPES, CATEGORIES, DEADLINE_TYPES, PRODUCT_STATUSES, REPEAT_UNITS } from './types'
+import type { CaseStatus, CaseType, Category, Deadline, DeadlineType, LocalDate, Product, ProductStatus, Repeat, RepeatUnit, ServiceCase } from './types'
 
 export type FieldErrors = Record<string, string>
 export type Result<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors }
@@ -163,16 +163,40 @@ export interface DeadlineFormValues {
   startDate: string
   provider: string
   note: string
+  /** 유지보수 반복 주기 숫자. 비우면 반복하지 않는다 */
+  repeatEvery?: string
+  /** 유지보수 반복 단위 DAY·WEEK·MONTH·YEAR */
+  repeatUnit?: string
 }
 
-export type DeadlineFields = Pick<Deadline, 'type' | 'title' | 'dueDate' | 'startDate' | 'provider' | 'note'>
+export type DeadlineFields = Pick<Deadline, 'type' | 'title' | 'dueDate' | 'startDate' | 'provider' | 'note' | 'repeat'>
+
+export const REPEAT_MAX = 999
 
 export function emptyDeadlineForm(type: DeadlineType): DeadlineFormValues {
-  return { type, title: DEADLINE_DEFAULT_TITLE[type], dueDate: '', startDate: '', provider: '', note: '' }
+  return { type, title: DEADLINE_DEFAULT_TITLE[type], dueDate: '', startDate: '', provider: '', note: '', repeatEvery: '', repeatUnit: 'MONTH' }
 }
 
 export function deadlineToForm(d: Deadline): DeadlineFormValues {
-  return { type: d.type, title: d.title, dueDate: d.dueDate, startDate: d.startDate ?? '', provider: d.provider, note: d.note }
+  return {
+    type: d.type,
+    title: d.title,
+    dueDate: d.dueDate,
+    startDate: d.startDate ?? '',
+    provider: d.provider,
+    note: d.note,
+    repeatEvery: d.repeat ? String(d.repeat.every) : '',
+    repeatUnit: d.repeat?.unit ?? 'MONTH',
+  }
+}
+
+/** 반복 주기: 비우면 null(반복 안 함), 1~999 정수와 단위 */
+export function parseRepeat(every: string | undefined, unit: string | undefined): Parsed<Repeat | null> {
+  const n = (every ?? '').trim()
+  if (n === '') return { ok: true, value: null }
+  if (!/^\d+$/.test(n) || Number(n) < 1 || Number(n) > REPEAT_MAX) return { ok: false, error: `반복 주기는 1~${REPEAT_MAX} 사이 정수로 입력하세요` }
+  if (!(REPEAT_UNITS as readonly string[]).includes(unit ?? '')) return { ok: false, error: '반복 단위를 선택하세요' }
+  return { ok: true, value: { every: Number(n), unit: unit as RepeatUnit } }
 }
 
 /** 유형별 날짜 입력란 이름 */
@@ -190,7 +214,7 @@ export interface DeadlineContext {
 
 /**
  * 일정 입력 검증. 날짜는 사용자가 확인한 값을 그대로 받고, 계산하거나 추정하지 않는다(POL-01).
- * 오류 키: type, title, dueDate, startDate, provider, note
+ * 오류 키: type, title, dueDate, startDate, provider, note, repeatEvery
  */
 export function validateDeadline(v: DeadlineFormValues, context: DeadlineContext): Result<DeadlineFields> {
   const errors: FieldErrors = {}
@@ -209,13 +233,16 @@ export function validateDeadline(v: DeadlineFormValues, context: DeadlineContext
   else if (start.value && due.ok && start.value > due.value) errors.startDate = '시작일이 종료일보다 늦습니다'
   const provider = isWarranty ? v.provider.trim() : ''
   checkLength(errors, 'provider', provider, LIMITS.shortText, '보증 제공')
+  // 반복은 유지보수만 (반품 마감·보증 만료는 사용자가 확인한 한 번의 날짜다)
+  const repeat = type === 'MAINTENANCE' ? parseRepeat(v.repeatEvery, v.repeatUnit) : ({ ok: true, value: null } as const)
+  if (!repeat.ok) errors.repeatEvery = repeat.error
 
   if (due.ok && !errors.dueDate && context.purchaseDate && (type === 'RETURN_DEADLINE' || type === 'WARRANTY_END') && due.value < context.purchaseDate) {
     errors.dueDate = `구매일(${formatDate(context.purchaseDate, false)})보다 이른 날짜입니다. 날짜를 확인하세요`
   }
 
-  if (Object.keys(errors).length > 0 || !type || !due.ok || !start.ok) return { ok: false, errors }
-  return { ok: true, value: { type, title, dueDate: due.value, startDate: start.value, provider, note: v.note.trim() } }
+  if (Object.keys(errors).length > 0 || !type || !due.ok || !start.ok || !repeat.ok) return { ok: false, errors }
+  return { ok: true, value: { type, title, dueDate: due.value, startDate: start.value, provider, note: v.note.trim(), repeat: repeat.value } }
 }
 
 // ───────────────────────── 등록 폼의 반품·보증 입력 ─────────────────────────

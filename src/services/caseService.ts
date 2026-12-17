@@ -16,6 +16,7 @@ import {
   type StatusChangeValues,
 } from '../domain/validation'
 import type { ChangeSet } from '../data/repository'
+import { planAddAttachments, type FileBatch } from './attachmentService'
 import { mergeChanges } from './changes'
 import { makeEvent, type ServiceContext } from './context'
 import { planResolveDeadline } from './deadlineService'
@@ -151,6 +152,8 @@ export interface StatusChangeOptions {
   markProductReturned?: boolean
   /** 반품·교환을 신청한 상태로 바꿀 때 반품 마감 일정을 그 날짜로 '처리 완료' 표시한다 */
   resolveReturnDeadlines?: boolean
+  /** 상태 변경 기록에 붙일 파일 (수리 내역서 등). 관리 건의 첨부가 된다 */
+  attach?: FileBatch
 }
 
 /** 상태 변경: 날짜(오늘 이전, 시작일 이후)·메모·완료 비용을 기록한다. 종료 상태면 종료일, 다시 열면 종료일을 지운다 */
@@ -171,6 +174,8 @@ export async function changeCaseStatus(ctx: ServiceContext, id: string, values: 
   }
   const from = CASE_STATUS_LABEL[before.status]
   const to = CASE_STATUS_LABEL[status]
+  // 수리 내역서처럼 상태 변경과 함께 받은 파일은 이 기록에 붙인다
+  const attached = options.attach && options.attach.files.length > 0 ? planAddAttachments(ctx, { productId: before.productId, caseId: id }, options.attach.files, { kind: options.attach.kind, note: options.attach.note, event: 'NONE' }) : null
   const event = makeEvent(
     {
       productId: before.productId,
@@ -179,11 +184,12 @@ export async function changeCaseStatus(ctx: ServiceContext, id: string, values: 
       date,
       title: reopening ? `다시 열기: ${from} → ${to}` : `${from} → ${to}`,
       description: [note, cost !== null && `비용 ${formatWon(cost)}`].filter(Boolean).join('\n'),
+      attachmentIds: attached ? attached.attachments.map((a) => a.id) : [],
       data: { from: before.status, to: status, note: note || null, cost },
     },
     ctx.now,
   )
-  const parts: ChangeSet[] = [{ put: { cases: [serviceCase], events: [event] } }]
+  const parts: ChangeSet[] = [attached?.changes ?? {}, { put: { cases: [serviceCase], events: [event] } }]
   // 같은 저장 안에서 상태 변경 기록 → 반품 마감 처리 기록 → 제품 수정 기록 순서가 되도록 시각을 1ms씩 늦춘다
   const returns = options.resolveReturnDeadlines ? planResolveReturns(ctx, serviceCase, date) : []
   parts.push(...returns)

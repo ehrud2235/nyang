@@ -4,6 +4,8 @@ import { joinRecordText, splitRecordText } from '../domain/cases'
 import { NotFoundError, ValidationError } from '../domain/errors'
 import type { TimelineEvent } from '../domain/types'
 import { validateRecord, type RecordValues } from '../domain/validation'
+import { planAddAttachments, type FileBatch } from './attachmentService'
+import { mergeChanges } from './changes'
 import { makeEvent, type ServiceContext } from './context'
 
 export interface RecordTarget {
@@ -19,10 +21,12 @@ function caseStart(ctx: ServiceContext, target: RecordTarget) {
   return c.openedDate
 }
 
-export async function addRecord(ctx: ServiceContext, target: RecordTarget, values: RecordValues): Promise<TimelineEvent> {
+/** 파일을 함께 주면 기록에 붙인다(첨부는 같은 제품·관리 건에 연결되고, 따로 '첨부 추가' 기록을 남기지 않는다) */
+export async function addRecord(ctx: ServiceContext, target: RecordTarget, values: RecordValues, attach?: FileBatch): Promise<TimelineEvent> {
   const notBefore = caseStart(ctx, target)
   const r = validateRecord(values, ctx.today, notBefore)
   if (!r.ok) throw new ValidationError(r.errors)
+  const plan = attach && attach.files.length > 0 ? planAddAttachments(ctx, target, attach.files, { kind: attach.kind, note: attach.note, event: 'NONE' }) : null
   const event = makeEvent(
     {
       productId: target.productId,
@@ -30,11 +34,12 @@ export async function addRecord(ctx: ServiceContext, target: RecordTarget, value
       type: target.caseId ? 'CASE_NOTE' : 'USER_EVENT',
       date: r.value.date,
       ...splitRecordText(r.value.text),
+      attachmentIds: plan ? plan.attachments.map((a) => a.id) : [],
       origin: 'USER',
     },
     ctx.now,
   )
-  await ctx.repo.commit({ put: { events: [event] } }, ctx.now)
+  await ctx.repo.commit(mergeChanges(plan?.changes ?? {}, { put: { events: [event] } }), ctx.now)
   return event
 }
 
@@ -54,16 +59,33 @@ export function recordToValues(e: TimelineEvent): RecordValues {
   return { date: e.date, text: joinRecordText(e.title, e.description) }
 }
 
-export async function updateRecord(ctx: ServiceContext, id: string, values: RecordValues): Promise<{ event: TimelineEvent; changed: boolean }> {
+export interface RecordAttachmentChanges {
+  /** 새로 붙일 파일 */
+  add?: FileBatch
+  /** 이 기록에서 연결만 끊을 첨부 (파일은 지우지 않고 첨부 자료·보관함에 남는다) */
+  unlink?: string[]
+}
+
+export async function updateRecord(
+  ctx: ServiceContext,
+  id: string,
+  values: RecordValues,
+  attach: RecordAttachmentChanges = {},
+): Promise<{ event: TimelineEvent; changed: boolean }> {
   const before = requireRecord(ctx, id)
-  const notBefore = caseStart(ctx, { productId: before.productId, caseId: before.caseId })
+  const target = { productId: before.productId, caseId: before.caseId }
+  const notBefore = caseStart(ctx, target)
   const r = validateRecord(values, ctx.today, notBefore)
   if (!r.ok) throw new ValidationError(r.errors)
   const text = splitRecordText(r.value.text)
-  if (before.date === r.value.date && before.title === text.title && before.description === text.description) return { event: before, changed: false }
+  const unlink = new Set(attach.unlink ?? [])
+  const add = attach.add && attach.add.files.length > 0 ? planAddAttachments(ctx, target, attach.add.files, { kind: attach.add.kind, note: attach.add.note, event: 'NONE' }) : null
+  const attachmentIds = [...before.attachmentIds.filter((x) => !unlink.has(x)), ...(add ? add.attachments.map((a) => a.id) : [])]
+  const sameAttachments = attachmentIds.length === before.attachmentIds.length && attachmentIds.every((x, i) => x === before.attachmentIds[i])
+  if (sameAttachments && before.date === r.value.date && before.title === text.title && before.description === text.description) return { event: before, changed: false }
   // 기록 시각(createdAt)은 그대로 두어 같은 날 안의 순서를 유지한다
-  const event: TimelineEvent = { ...before, date: r.value.date, ...text }
-  await ctx.repo.commit({ put: { events: [event] } }, ctx.now)
+  const event: TimelineEvent = { ...before, date: r.value.date, ...text, attachmentIds }
+  await ctx.repo.commit(mergeChanges(add?.changes ?? {}, { put: { events: [event] } }), ctx.now)
   return { event, changed: true }
 }
 

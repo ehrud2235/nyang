@@ -7,6 +7,8 @@ import { Button } from './ui/components/Button'
 import { ConfirmHost } from './ui/components/Modal'
 import { Toaster } from './ui/components/toast'
 import { Shell } from './ui/layout/Shell'
+import { FEATURES } from './app/features'
+import { ArchivePage } from './ui/pages/ArchivePage'
 import { CasePage } from './ui/pages/CasePage'
 import { DashboardPage } from './ui/pages/DashboardPage'
 import { NotFoundPage } from './ui/pages/NotFoundPage'
@@ -44,6 +46,8 @@ function RouteView({ route }: { route: Route }) {
       return <CasePage caseId={route.id} />
     case 'tasks':
       return <TasksPage />
+    case 'archive':
+      return FEATURES.archive ? <ArchivePage /> : <NotFoundPage />
     case 'settings':
       return <SettingsPage />
     default:

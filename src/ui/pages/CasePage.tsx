@@ -1,13 +1,15 @@
-// 관리 건 화면: 진행 단계, 상태 변경·기록 추가, 진행 정보, 후속 일정, 이 건의 기록 (정보 구조 §3 관리 건)
-import { ArrowDownUp, ArrowRightLeft, CalendarClock, ClipboardList, History, MessageSquarePlus, Pencil, Plus, Trash2 } from 'lucide-react'
+// 관리 건 화면: 진행 단계, 상태 변경·기록 추가, 진행 정보, 후속 일정, 첨부 자료, 이 건의 기록 (정보 구조 §3 관리 건)
+import { ArrowDownUp, ArrowRightLeft, CalendarClock, ClipboardList, History, MessageSquarePlus, Paperclip, Pencil, Plus, Trash2, Upload } from 'lucide-react'
 import { useMemo } from 'react'
 import { navigate } from '../../app/router'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
 import { isClosedStatus, lastCaseDate } from '../../domain/cases'
 import { diffDays, formatDate } from '../../domain/dates'
+import { compareAttachments } from '../../domain/attachments'
 import { CASE_STATUS_LABEL, CASE_TYPE_LABEL, formatWon } from '../../domain/labels'
 import type { Deadline } from '../../domain/types'
 import { getCaseDetail } from '../../services/caseService'
+import { AttachmentRow } from '../components/attachments'
 import { Button } from '../components/Button'
 import { CaseStatusBadge, CaseSteps, CaseTypeBadge, lastRecordLabel } from '../components/cases'
 import { DeadlineItem } from '../components/deadlines'
@@ -15,6 +17,7 @@ import { InfoRow, SectionCard } from '../components/display'
 import { productHref } from '../components/ProductCard'
 import { Timeline, useTimelineOrder } from '../components/Timeline'
 import { useTimelineExtra } from '../components/timelineExtra'
+import { useAttachmentActions } from '../dialogs/attachmentDialogs'
 import { useCaseActions } from '../dialogs/caseDialogs'
 import { useDeadlineActions } from '../dialogs/deadlineDialogs'
 import { NotFoundPage } from './NotFoundPage'
@@ -33,7 +36,14 @@ export function CasePage({ caseId }: { caseId: string }) {
   const caseActions = useCaseActions()
   const deadlineActions = useDeadlineActions()
   const [newestFirst, toggleOrder] = useTimelineOrder()
-  const renderExtra = useTimelineExtra({ showCaseLink: false, onEdit: caseActions.editRecord, onDelete: (e) => void caseActions.removeRecord(e) })
+  const files = useAttachmentActions()
+  const renderExtra = useTimelineExtra({
+    showCaseLink: false,
+    onEdit: caseActions.editRecord,
+    onDelete: (e) => void caseActions.removeRecord(e),
+    onOpenAttachment: files.open,
+  })
+  const attachments = useMemo(() => snap.attachments.filter((a) => a.caseId === caseId).sort(compareAttachments), [snap.attachments, caseId])
 
   if (!detail) return <NotFoundPage message="이 관리 건을 찾을 수 없습니다. 삭제되었을 수 있습니다." />
   const { serviceCase: c, product, followUps, timeline } = detail
@@ -154,6 +164,29 @@ export function CasePage({ caseId }: { caseId: string }) {
               </div>
             )}
           </SectionCard>
+
+          <SectionCard
+            id="files"
+            title="첨부 자료"
+            icon={<Paperclip className="size-5 text-brand-600" aria-hidden />}
+            actions={
+              <Button size="sm" onClick={() => files.upload({ productId: product.id, caseId: c.id })} icon={<Upload className="size-4" aria-hidden />}>
+                파일 추가
+              </Button>
+            }
+          >
+            {attachments.length > 0 ? (
+              <ul className="divide-y divide-line" data-testid="attachment-list">
+                {attachments.map((a) => (
+                  <AttachmentRow key={a.id} attachment={a} handlers={files} />
+                ))}
+              </ul>
+            ) : (
+              <p className="rounded-xl bg-stone-50 px-4 py-3 text-sm leading-relaxed text-stone-600">
+                접수증·수리 내역서·견적서·상담 화면 캡처처럼 이 건의 증빙을 올려 두세요. 물건의 첨부 자료와 보관함에서도 함께 보입니다.
+              </p>
+            )}
+          </SectionCard>
         </div>
 
         <div>
@@ -183,6 +216,7 @@ export function CasePage({ caseId }: { caseId: string }) {
       </div>
       {caseActions.dialogs}
       {deadlineActions.dialogs}
+      {files.dialogs}
     </>
   )
 }

@@ -34,6 +34,7 @@ export function SectionCard({
   children,
   id,
   description,
+  className = '',
 }: {
   title: string
   icon?: ReactNode
@@ -41,11 +42,12 @@ export function SectionCard({
   children: ReactNode
   id?: string
   description?: ReactNode
+  className?: string
 }) {
   // 제목으로 이름 붙인 구역: 화면 낭독기에서 구역 단위로 이동할 수 있다
   const headingId = useId()
   return (
-    <Card id={id} className="scroll-mt-24" labelledBy={headingId}>
+    <Card id={id} className={`scroll-mt-24 ${className}`} labelledBy={headingId}>
       <div className="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
         <div className="min-w-0">
           <h2 id={headingId} className="flex items-center gap-2 text-base font-bold">

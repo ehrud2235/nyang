@@ -31,7 +31,7 @@
                │ 순수 함수                                       │ 인터페이스
 ┌──────────── Domain (src/domain, 순수 TS) ───────────┐  ┌──── Persistence (src/data) ───────┐
 │ types · labels · dates · validation · deadlines ·   │  │ Repository 인터페이스               │
-│ cases · timeline(Timeline Engine) ·                 │  │ IdbRepository(IndexedDB 구현)       │
+│ cases · attachments · timeline(Timeline Engine) ·   │  │ IdbRepository(IndexedDB 구현)       │
 │ dashboard(Dashboard Aggregator) · search · files ·  │  │ workspaces(실제/체험 DB 선택)        │
 │ sha256 · backup(형식·검증)                           │  │ sampleData(체험용)                  │
 └─────────────────────────────────────────────────────┘  └─────────────────────────────────────┘
@@ -48,7 +48,7 @@
 | 2 Product Management | `services/productService.ts` (createProduct, updateProduct, deleteProduct, getProductDetail, searchProducts) + `domain/validation.ts` |
 | 3 Deadline Management | `services/deadlineService.ts` + `domain/deadlines.ts`, `domain/dates.ts` |
 | 4 Service Case Management | `services/caseService.ts` + `domain/cases.ts` |
-| 5 Attachment Management | `services/attachmentService.ts` + `domain/files.ts`, `domain/sha256.ts` |
+| 5 Attachment Management | `services/attachmentService.ts` + `domain/files.ts`(형식 검사), `domain/sha256.ts`, `domain/attachments.ts`(보관함 목록·검색·중복) / 화면: `ui/components/FilePicker.tsx`·`attachments.tsx`·`fileActions.ts`, `ui/dialogs/attachmentDialogs.tsx`, `ui/pages/ArchivePage.tsx` |
 | 6 Timeline Engine | `domain/timeline.ts` + `services/eventService.ts` |
 | 7 Dashboard Aggregator | `domain/dashboard.ts` |
 | 8 Local Persistence Layer | `data/repository.ts`, `data/idbRepository.ts`, `data/workspaces.ts` |
@@ -90,16 +90,19 @@ interface Repository {
 
 - IndexedDB `afterbuy` DB(체험 모드는 `afterbuy-demo`)를 쓴다. 스키마는 DATA_MODEL §5에 있다.
 - 파일은 `files` 저장소에 Blob으로 저장한다. 첨부 메타데이터와 분리돼 있어 목록 조회가 가볍다.
-- 업로드 검증 순서:
-  1. 개수(한 번에 10개)
-  2. 크기(1 byte ~ 20 MB)
-  3. 확장자 허용 목록
-  4. 시그니처(magic bytes)와 확장자 일치
-  5. 저장 공간 여유(`navigator.storage.estimate`)
-  6. SHA-256 계산(같은 제품의 동일 파일이면 중복 경고)
-- 미리보기:
-  - 이미지는 화면 안 미리보기, PDF는 새 탭(Blob URL)으로 연다.
-  - 문서는 원래 파일명으로 내려받는다.
+- 업로드 검증 순서 (파일을 고르는 즉시 `prepareFile`, 결과는 목록에 파일마다 표시):
+  1. 개수(한 번에 10개, 넘는 파일은 거부로 표시)
+  2. 크기(1 byte ~ 20 MB, 파일을 읽기 전)
+  3. 확장자 허용 목록(HEIC·HEIF는 이유를 붙여 거부)
+  4. 앞부분 4 KB의 시그니처(magic bytes)와 확장자 일치(이름을 바꾼 HEIC·AVIF도 내용으로 거부)
+  5. SHA-256 계산(WebCrypto, 쓸 수 없으면 자체 구현). 같은 제품에 같은 내용이 있거나 함께 고른 파일끼리 같으면 중복 경고(DEC-48)
+  6. 저장 직전: 고른 파일 전체 크기로 저장 공간 여유 확인(`navigator.storage.estimate`, DEC-51)
+- 해시를 계산한 바이트로 새 Blob을 만들어 저장한다. 고른 뒤 원본 파일이 바뀌어도 저장 내용과 해시가 어긋나지 않는다.
+- 서비스(`planAddAttachments`)는 화면 검사와 별개로 개수·종류·메모와 준비된 파일 정보(형식·크기·해시 형식·Blob 크기)를 다시 확인한다. 첨부·파일·기록은 붙일 대상(물건 등록, 사건·상담 기록, 상태 변경)과 같은 트랜잭션에 저장한다.
+- 여는 방식(DEC-50):
+  - 이미지는 화면 안 미리보기. 목록 썸네일은 화면에 보일 때만 원본으로 그린다(축소본 저장 없음).
+  - PDF는 새 탭. 누르는 순간 빈 탭을 열고(팝업 차단 방지) 파일을 읽은 뒤 Blob URL로 보낸다. `opener`를 끊고, 같은 파일의 URL은 다시 쓰며 첨부를 지우면 정리한다. PDF 뷰어가 없는 브라우저(`navigator.pdfViewerEnabled === false`)와 팝업이 막힌 경우는 원래 파일명으로 내려받는다.
+  - 문서는 원래 파일명으로 내려받는다(`a[download]`, URL은 60초 뒤 정리).
 - 저장 공간이 부족하면(`QuotaExceededError`) 트랜잭션이 롤백되고 "저장 공간 부족" 안내가 뜬다(RISK-02).
 - 워크스페이스를 만들 때 `navigator.storage.persist()`를 요청한다. 결과는 설정 화면에 표시한다(RISK-01).
 

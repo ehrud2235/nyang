@@ -1,7 +1,7 @@
 import { CalendarClock, Pencil, RotateCcw, ShieldCheck, ShieldOff, ShieldAlert, Clock } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { dDayLabel, formatDate } from '../../domain/dates'
-import { SOON_WINDOW, daysLeft as daysLeftOf, urgencyOf, type TaskItem, type WarrantyInfo } from '../../domain/deadlines'
+import { SOON_WINDOW, daysLeft as daysLeftOf, lastDoneOf, repeatLabel, urgencyOf, type TaskItem, type WarrantyInfo } from '../../domain/deadlines'
 import { DEADLINE_SOURCE_LABEL, DEADLINE_TYPE_LABEL } from '../../domain/labels'
 import type { Deadline, DeadlineType, LocalDate } from '../../domain/types'
 import { useSnapshot } from '../../app/WorkspaceContext'
@@ -174,6 +174,7 @@ export function TaskRow({
             {formatDate(d.dueDate)}
           </span>
           <span>· {DEADLINE_SOURCE_LABEL[d.type]}</span>
+          {d.type === 'MAINTENANCE' && d.repeat && <span data-testid="task-repeat">· {repeatLabel(d.repeat)}</span>}
           {linkedCase && (
             <a href={caseHref(linkedCase.id)} className="font-semibold text-sky-800 hover:underline" data-testid="task-case">
               · 관리 건: {linkedCase.title}
@@ -220,6 +221,8 @@ export function DeadlineItem({
   const snap = useSnapshot()
   const resolutionNote = deadline.status !== 'OPEN' ? resolutionNoteOf(snap, deadline.id) : ''
   const linkedCase = showCase && deadline.caseId ? snap.cases.find((c) => c.id === deadline.caseId) : undefined
+  const maintenance = deadline.type === 'MAINTENANCE'
+  const lastDone = maintenance && deadline.status === 'OPEN' ? lastDoneOf(snap, deadline) : null
   return (
     <li className="py-3 first:pt-0 last:pb-0" data-testid="deadline-item" data-type={deadline.type} data-status={deadline.status}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -229,6 +232,8 @@ export function DeadlineItem({
       </div>
       <p className="mt-0.5 text-[13px] text-stone-500">
         {DEADLINE_SOURCE_LABEL[deadline.type]}
+        {maintenance && <span data-testid="repeat-label"> · {deadline.repeat ? repeatLabel(deadline.repeat) : '반복 안 함'}</span>}
+        {lastDone && <span data-testid="last-done"> · 지난번 완료 {formatDate(lastDone, false)}</span>}
         {linkedCase && (
           <a href={caseHref(linkedCase.id)} className="font-semibold text-sky-800 hover:underline" data-testid="task-case">
             {' '}

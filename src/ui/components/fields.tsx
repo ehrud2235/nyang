@@ -46,6 +46,11 @@ export function Field({ label, name, required, hint, error, className = '', chil
   )
 }
 
+/** 여러 칸을 한 줄에 놓는 복합 입력용 공통 모양 */
+export function inputClass(invalid: boolean): string {
+  return `${INPUT} ${invalid ? BAD : OK}`
+}
+
 type Base = { label: string; name: string; required?: boolean; hint?: ReactNode; error?: string; className?: string }
 
 export function TextField({ label, name, required, hint, error, className, ...input }: Base & InputHTMLAttributes<HTMLInputElement>) {

@@ -1,5 +1,5 @@
 // 관리 건 만들기·정보 수정·상태 변경·삭제, 사건·상담 기록 대화상자와 동작 훅
-import { Trash2 } from 'lucide-react'
+import { Paperclip, Trash2, X } from 'lucide-react'
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { navigate } from '../../app/router'
 import { useSnapshot, useWorkspace } from '../../app/WorkspaceContext'
@@ -7,7 +7,7 @@ import { CREATABLE_STATUSES, isClosedStatus } from '../../domain/cases'
 import { formatDate } from '../../domain/dates'
 import { withJosa } from '../../domain/korean'
 import { CASE_STATUS_LABEL, CASE_TYPE_LABEL } from '../../domain/labels'
-import { CASE_STATUSES, CASE_TYPES, type CaseStatus, type CaseType, type ServiceCase, type TimelineEvent } from '../../domain/types'
+import { CASE_STATUSES, CASE_TYPES, type AttachmentKind, type CaseStatus, type CaseType, type ServiceCase, type TimelineEvent } from '../../domain/types'
 import {
   caseToForm,
   emptyCaseForm,
@@ -30,6 +30,7 @@ import {
 } from '../../services/caseService'
 import { addRecord, deleteRecord, recordToValues, updateRecord, type RecordTarget } from '../../services/recordService'
 import { Button } from '../components/Button'
+import { AttachFilesField, attachProblem, defaultKind, selectedFiles, skippedNote, useDuplicates, usePendingFiles } from '../components/FilePicker'
 import { DateField, MoneyField, SelectField, TextAreaField, TextField, focusFirstError } from '../components/fields'
 import { Modal, askConfirm } from '../components/Modal'
 import { toast } from '../components/toast'
@@ -278,6 +279,9 @@ function StatusDialog({ serviceCase, onClose }: { serviceCase: ServiceCase; onCl
   const [errors, setErrors] = useState<FieldErrors>({})
   const [saving, setSaving] = useState(false)
   const bodyRef = useRef<HTMLDivElement>(null)
+  const pending = usePendingFiles()
+  const [kind, setKind] = useState<AttachmentKind>(() => defaultKind({ caseType: serviceCase.type }))
+  const files = selectedFiles(pending.items, useDuplicates(pending.items, serviceCase.productId))
   const product = snap.products.find((p) => p.id === serviceCase.productId)
   const lastChange = lastStatusChangeDate(snap, serviceCase.id)
   const minDate = lastChange && lastChange > serviceCase.openedDate ? lastChange : serviceCase.openedDate
@@ -294,17 +298,32 @@ function StatusDialog({ serviceCase, onClose }: { serviceCase: ServiceCase; onCl
 
   const submit = async () => {
     setSaving(true)
+    const problem = await attachProblem(pending, files)
+    if (problem) {
+      setSaving(false)
+      return setErrors({ files: problem })
+    }
     const label = CASE_STATUS_LABEL[target] ?? ''
-    const options = { markProductReturned: offerReturned && markReturned, resolveReturnDeadlines: offerResolve && resolveReturns }
-    const extra = [options.resolveReturnDeadlines && '반품 마감일 처리 완료', options.markProductReturned && "물건 '반품 완료'"].filter(Boolean).join(', ')
+    const options = {
+      markProductReturned: offerReturned && markReturned,
+      resolveReturnDeadlines: offerResolve && resolveReturns,
+      ...(files.length > 0 ? { attach: { files, kind } } : {}),
+    }
+    const extra = [
+      options.resolveReturnDeadlines && '반품 마감일 처리 완료',
+      options.markProductReturned && "물건 '반품 완료'",
+      files.length > 0 && `파일 ${files.length}개 첨부`,
+    ]
+      .filter(Boolean)
+      .join(', ')
     const r = await run((ctx) => changeCaseStatus(ctx, serviceCase.id, values, options), {
-      success: `상태를 ${withJosa(`'${label}'`, '으로/로')} 바꿨습니다${extra ? ` · ${extra}` : ''}`,
+      success: `상태를 ${withJosa(`'${label}'`, '으로/로')} 바꿨습니다${extra ? ` · ${extra}` : ''}${skippedNote(pending, files)}`,
     })
     setSaving(false)
     if (r.ok) return onClose()
     if (r.fields) {
       setErrors(r.fields)
-      requestAnimationFrame(() => focusFirstError(bodyRef.current, ['status', 'date', 'note', 'cost'], r.fields ?? {}))
+      requestAnimationFrame(() => focusFirstError(bodyRef.current, ['status', 'date', 'note', 'cost', 'files'], r.fields ?? {}))
     }
   }
 
@@ -316,7 +335,7 @@ function StatusDialog({ serviceCase, onClose }: { serviceCase: ServiceCase; onCl
       footer={
         <>
           <Button onClick={onClose}>취소</Button>
-          <Button type="submit" variant="primary" disabled={saving}>
+          <Button type="submit" variant="primary" disabled={saving || pending.busy}>
             {reopening ? '다시 열기' : '변경'}
           </Button>
         </>
@@ -400,6 +419,13 @@ function StatusDialog({ serviceCase, onClose }: { serviceCase: ServiceCase; onCl
             help="바꾸면 이 물건의 일정은 대시보드·관리 센터에 표시하지 않습니다. 기록은 그대로 남습니다."
           />
         )}
+        <AttachFilesField
+          pending={pending}
+          productId={serviceCase.productId}
+          kind={kind}
+          onKind={setKind}
+          error={errors.files}
+        />
       </div>
     </Modal>
   )
@@ -424,6 +450,12 @@ function RecordDialog({
   const bodyRef = useRef<HTMLDivElement>(null)
   const serviceCase = target.caseId ? snap.cases.find((c) => c.id === target.caseId) : undefined
   const product = snap.products.find((p) => p.id === target.productId)
+  const pending = usePendingFiles()
+  const [kind, setKind] = useState<AttachmentKind>(() => defaultKind({ caseType: serviceCase?.type, record: true }))
+  const files = selectedFiles(pending.items, useDuplicates(pending.items, target.productId))
+  // 고칠 때: 이미 붙은 파일과, 이 기록에서만 뺄 파일
+  const [unlink, setUnlink] = useState<string[]>([])
+  const linked = existing ? existing.attachmentIds.map((id) => snap.attachments.find((a) => a.id === id)).filter((a) => a !== undefined) : []
 
   const set = (key: keyof RecordValues) => (e: { target: { value: string } }) => {
     setValues((v) => ({ ...v, [key]: e.target.value }))
@@ -431,20 +463,27 @@ function RecordDialog({
   }
   const show = (errs: FieldErrors) => {
     setErrors(errs)
-    requestAnimationFrame(() => focusFirstError(bodyRef.current, ['date', 'text'], errs))
+    requestAnimationFrame(() => focusFirstError(bodyRef.current, ['date', 'text', 'files'], errs))
   }
 
   const submit = async () => {
     const check = validateRecord(values, today, serviceCase?.openedDate)
     if (!check.ok) return show(check.errors)
     setSaving(true)
+    const problem = await attachProblem(pending, files)
+    if (problem) {
+      setSaving(false)
+      return show({ files: problem })
+    }
+    const batch = files.length > 0 ? { files, kind } : undefined
+    const note = `${files.length > 0 ? ` · 파일 ${files.length}개 첨부` : ''}${skippedNote(pending, files)}`
     if (existing) {
-      const r = await run((ctx) => updateRecord(ctx, existing.id, values))
+      const r = await run((ctx) => updateRecord(ctx, existing.id, values, { add: batch, unlink }))
       setSaving(false)
       if (!r.ok) return r.fields && show(r.fields)
-      toast.success(r.value.changed ? '기록을 수정했습니다' : '변경된 내용이 없습니다')
+      toast.success(r.value.changed ? `기록을 수정했습니다${note}` : '변경된 내용이 없습니다')
     } else {
-      const r = await run((ctx) => addRecord(ctx, target, values), { success: '기록을 남겼습니다' })
+      const r = await run((ctx) => addRecord(ctx, target, values, batch), { success: `기록을 남겼습니다${note}` })
       setSaving(false)
       if (!r.ok) return r.fields && show(r.fields)
     }
@@ -464,7 +503,7 @@ function RecordDialog({
             </Button>
           )}
           <Button onClick={onClose}>취소</Button>
-          <Button type="submit" variant="primary" disabled={saving}>
+          <Button type="submit" variant="primary" disabled={saving || pending.busy}>
             {existing ? '저장' : '기록'}
           </Button>
         </>
@@ -506,6 +545,38 @@ function RecordDialog({
           placeholder={serviceCase ? '예: 서비스센터 통화 — 부품 입고까지 3일 걸린다고 안내받음' : '예: 화면 깜빡임 처음 발견'}
           hint="첫 줄이 제목으로 보입니다. 앞으로 할 일은 '할 일'로 등록하세요."
         />
+        {linked.length > 0 && (
+          <div data-testid="record-attachments">
+            <p className="text-sm font-semibold text-stone-700">붙은 파일</p>
+            <ul className="mt-1.5 flex flex-wrap gap-1.5">
+              {linked
+                .filter((a) => !unlink.includes(a.id))
+                .map((a) => (
+                  <li key={a.id} className="inline-flex max-w-full items-center gap-1 rounded-full bg-stone-100 pl-2.5 text-xs font-semibold text-stone-700">
+                    <Paperclip className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{a.fileName}</span>
+                    <button
+                      type="button"
+                      onClick={() => setUnlink((u) => [...u, a.id])}
+                      className="grid size-8 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200 hover:text-ink"
+                      aria-label={`${a.fileName} 기록에서 빼기`}
+                    >
+                      <X className="size-3.5" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+            </ul>
+            {unlink.length > 0 && (
+              <p className="mt-1.5 text-[13px] text-stone-500">
+                뺀 파일 {unlink.length}개는 이 기록에서만 빠지고 첨부 자료에는 남습니다.{' '}
+                <button type="button" className="font-semibold text-brand-700 hover:underline" onClick={() => setUnlink([])}>
+                  되돌리기
+                </button>
+              </p>
+            )}
+          </div>
+        )}
+        <AttachFilesField pending={pending} productId={target.productId} kind={kind} onKind={setKind} error={errors.files} />
       </div>
     </Modal>
   )

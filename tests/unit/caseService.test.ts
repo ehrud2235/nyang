@@ -200,7 +200,7 @@ describe('UT-SVC-C-05 관리 건 삭제', () => {
     await addRecord(await ctxOf(repo), { productId: p.id, caseId: c.id }, { date: TODAY, text: '통화' })
     // 후속 일정 (관리 건에 연결)
     const ctx = await ctxOf(repo)
-    const plan = planCreateDeadline(ctx, p.id, { type: 'CUSTOM_REMINDER', title: '입고 확인', dueDate: '2026-12-20', startDate: null, provider: '', note: '' }, { caseId: c.id })
+    const plan = planCreateDeadline(ctx, p.id, { type: 'CUSTOM_REMINDER', title: '입고 확인', dueDate: '2026-12-20', startDate: null, provider: '', note: '', repeat: null }, { caseId: c.id })
     await repo.commit(plan.changes, NOW)
     await createDeadline(await ctxOf(repo), p.id, { ...emptyDeadlineForm('RETURN_DEADLINE'), dueDate: '2026-12-20' })
     // Phase 4에서 만들어질 첨부와 첨부 기록을 직접 넣는다

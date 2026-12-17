@@ -1,5 +1,6 @@
-// 모바일(Pixel 7) 핵심 흐름: 하단 메뉴의 + 로 등록 → 상세 → 수정 → 목록, 반품 마감 처리·관리 센터, 수리 접수·상태 변경
+// 모바일(Pixel 7) 핵심 흐름: 하단 메뉴의 + 로 등록 → 상세 → 수정 → 목록, 반품 마감 처리·관리 센터, 수리 접수·상태 변경, 첨부·보관함·유지보수
 import { expect, test } from '@playwright/test'
+import { RECEIPT_PNG, type FilePayload } from './fileFixtures'
 import { BASE_URL, EARPHONE, fillProductForm, startFresh } from './helpers'
 
 test('모바일 핵심 흐름: 등록·수정이 하단 메뉴에 가리지 않고 동작한다', async ({ page }) => {
@@ -99,5 +100,56 @@ test('모바일: 수리 접수·상태 변경 대화상자와 관리 건 화면�
 
   await bottomNav.getByRole('link', { name: '대시보드' }).click()
   await expect(page.getByTestId('active-cases').getByTestId('case-row')).toHaveCount(1)
+  expect(await noOverflow()).toBe(true)
+})
+
+test('모바일: 영수증 사진을 올리고 미리 보기·내려받기, 보관함 하단 메뉴, 유지보수 완료가 화면 안에서 동작한다', async ({ page }) => {
+  await startFresh(page)
+  const bottomNav = page.getByRole('navigation', { name: '주 메뉴' }).last()
+  await bottomNav.getByRole('link', { name: '물건 등록' }).click()
+  await fillProductForm(page, { name: '공기청정기 대용량 거실용 프리미엄 에디션', category: '가전제품' })
+  const longName: FilePayload = { ...RECEIPT_PNG, name: '2026-12-16 가전매장 카드 영수증 사진 원본 파일 이름이 아주 긴 경우.png' }
+  await page.getByTestId('file-input').setInputFiles([longName])
+  await expect(page.getByTestId('pending-file')).toHaveAttribute('data-state', 'ready')
+  await page.getByRole('button', { name: '등록하기' }).click()
+  await expect(page.getByTestId('product-name')).toBeVisible()
+
+  const deviceWidth = page.viewportSize()!.width
+  const noOverflow = async () => (await page.evaluate(() => document.documentElement.scrollWidth)) <= deviceWidth
+  // 모바일에서는 첨부 줄의 버튼에 글자가 함께 보인다(손가락으로 누르기 쉽게)
+  const row = page.getByTestId('attachment-row')
+  await row.scrollIntoViewIfNeeded()
+  await expect(row.getByText('내려받기')).toBeVisible()
+  await expect(row.getByText('삭제')).toBeVisible()
+  expect(await noOverflow()).toBe(true)
+
+  await row.getByTestId('attachment-open').click()
+  const preview = page.getByRole('dialog', { name: longName.name })
+  await expect(preview.getByTestId('attachment-preview')).toBeVisible()
+  const download = preview.getByRole('button', { name: '내려받기' })
+  await expect(download).toBeInViewport()
+  const pending = page.waitForEvent('download')
+  await download.click()
+  expect((await pending).suggestedFilename()).toBe(longName.name)
+  await page.keyboard.press('Escape')
+
+  // 유지보수: 추가 → 완료 대화상자의 버튼이 화면 안에 있다
+  await page.getByRole('button', { name: '유지보수 추가' }).click()
+  const add = page.getByRole('dialog', { name: '유지보수 일정 추가' })
+  await add.getByLabel('제목').fill('필터 교체')
+  await add.getByLabel('예정일').fill('2026-12-18')
+  await add.getByRole('textbox', { name: '반복 주기' }).fill('6')
+  await add.getByRole('button', { name: '추가' }).click()
+  await page.getByTestId('maintenance-list').getByRole('button', { name: '완료', exact: true }).click()
+  const done = page.getByRole('dialog', { name: '필터 교체 · 완료' })
+  await expect(done.getByLabel('다음 예정일')).toHaveValue('2027-06-16')
+  const submit = done.getByRole('button', { name: '완료', exact: true })
+  await expect(submit).toBeInViewport()
+  await submit.click()
+  await expect(page.getByTestId('maintenance-history')).toContainText('완료 2026.12.16')
+  expect(await noOverflow()).toBe(true)
+
+  await bottomNav.getByRole('link', { name: '보관함' }).click()
+  await expect(page.getByTestId('archive-list').getByTestId('attachment-row')).toHaveCount(1)
   expect(await noOverflow()).toBe(true)
 })

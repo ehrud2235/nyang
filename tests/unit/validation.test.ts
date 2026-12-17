@@ -106,7 +106,7 @@ describe('UT-VAL-04 일정 입력', () => {
     const r = validateDeadline({ ...emptyDeadlineForm('RETURN_DEADLINE'), title: '  ', dueDate: '2026-12-15', note: ' 박스 보관 ' }, ctx)
     expect(r).toEqual({
       ok: true,
-      value: { type: 'RETURN_DEADLINE', title: '반품 마감', dueDate: '2026-12-15', startDate: null, provider: '', note: '박스 보관' },
+      value: { type: 'RETURN_DEADLINE', title: '반품 마감', dueDate: '2026-12-15', startDate: null, provider: '', note: '박스 보관', repeat: null },
     })
     const m = validateDeadline({ ...emptyDeadlineForm('MAINTENANCE'), title: '', dueDate: '2027-01-01' }, ctx)
     expect(m.ok && m.value.title).toBe('정기 점검')
@@ -167,7 +167,31 @@ describe('UT-VAL-04 일정 입력', () => {
   it('저장된 일정을 폼 값으로 되돌릴 수 있다', () => {
     const d = deadline('p', { type: 'WARRANTY_END', title: '보증', dueDate: '2027-12-07', startDate: '2026-12-08', provider: '제조사', note: '영수증 필요' })
     const r = validateDeadline(deadlineToForm(d), ctx)
-    expect(r.ok && r.value).toEqual({ type: 'WARRANTY_END', title: '보증', dueDate: '2027-12-07', startDate: '2026-12-08', provider: '제조사', note: '영수증 필요' })
+    expect(r.ok && r.value).toEqual({ type: 'WARRANTY_END', title: '보증', dueDate: '2027-12-07', startDate: '2026-12-08', provider: '제조사', note: '영수증 필요', repeat: null })
+  })
+
+  it('유지보수 반복: 비우면 반복 안 함, 1~999 정수와 단위', () => {
+    const base = { ...emptyDeadlineForm('MAINTENANCE'), title: '필터 교체', dueDate: '2026-12-20' }
+    const none = validateDeadline(base, ctx)
+    expect(none.ok && none.value.repeat).toBeNull()
+    const six = validateDeadline({ ...base, repeatEvery: ' 6 ', repeatUnit: 'MONTH' }, ctx)
+    expect(six.ok && six.value.repeat).toEqual({ every: 6, unit: 'MONTH' })
+    expect(validateDeadline({ ...base, repeatEvery: '999', repeatUnit: 'DAY' }, ctx).ok).toBe(true)
+    for (const bad of ['0', '-1', '1.5', '1000', '두', '6개월']) {
+      const r = validateDeadline({ ...base, repeatEvery: bad, repeatUnit: 'MONTH' }, ctx)
+      expect(r.ok ? '' : r.errors.repeatEvery, bad).toBe('반복 주기는 1~999 사이 정수로 입력하세요')
+    }
+    const unit = validateDeadline({ ...base, repeatEvery: '2', repeatUnit: 'DECADE' }, ctx)
+    expect(unit.ok ? '' : unit.errors.repeatEvery).toBe('반복 단위를 선택하세요')
+  })
+
+  it('반복은 유지보수에만: 다른 유형은 반복 값을 무시한다', () => {
+    const r = validateDeadline({ ...emptyDeadlineForm('CUSTOM_REMINDER'), title: '문의', dueDate: '2026-12-20', repeatEvery: '1', repeatUnit: 'WEEK' }, ctx)
+    expect(r.ok && r.value.repeat).toBeNull()
+    const m = deadline('p', { type: 'MAINTENANCE', title: '필터 교체', dueDate: '2026-12-20', repeat: { every: 6, unit: 'MONTH' } })
+    expect(deadlineToForm(m)).toMatchObject({ repeatEvery: '6', repeatUnit: 'MONTH' })
+    const back = validateDeadline(deadlineToForm(m), ctx)
+    expect(back.ok && back.value.repeat).toEqual({ every: 6, unit: 'MONTH' })
   })
 })
 
@@ -184,8 +208,8 @@ describe('UT-VAL-05 등록 폼의 반품·보증 날짜', () => {
     expect(r).toEqual({
       ok: true,
       value: {
-        returnDeadline: { type: 'RETURN_DEADLINE', title: '반품 마감', dueDate: '2026-12-15', startDate: null, provider: '', note: '' },
-        warranty: { type: 'WARRANTY_END', title: '보증 만료', dueDate: '2027-12-07', startDate: '2026-12-08', provider: '제조사', note: '' },
+        returnDeadline: { type: 'RETURN_DEADLINE', title: '반품 마감', dueDate: '2026-12-15', startDate: null, provider: '', note: '', repeat: null },
+        warranty: { type: 'WARRANTY_END', title: '보증 만료', dueDate: '2027-12-07', startDate: '2026-12-08', provider: '제조사', note: '', repeat: null },
       },
     })
   })

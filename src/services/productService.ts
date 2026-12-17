@@ -14,6 +14,7 @@ import {
   type RegistrationExtras,
 } from '../domain/validation'
 import type { ChangeSet } from '../data/repository'
+import { planAddAttachments, type FileBatch } from './attachmentService'
 import { mergeChanges } from './changes'
 import { makeEvent, type ServiceContext } from './context'
 import { planCreateDeadline } from './deadlineService'
@@ -52,10 +53,10 @@ export async function createProduct(ctx: ServiceContext, values: ProductFormValu
 }
 
 /**
- * 등록 폼 저장: 제품 + (입력했다면) 반품 마감일·보증 기간을 한 트랜잭션으로 만든다.
- * 제품·일정 입력 오류를 한 번에 모아 보여 준다.
+ * 등록 폼 저장: 제품 + (입력했다면) 반품 마감일·보증 기간 + 증빙 파일을 한 트랜잭션으로 만든다.
+ * 제품·일정 입력 오류를 한 번에 모아 보여 준다. 기록 순서: 등록 → 반품 마감 → 보증 → 첨부.
  */
-export async function registerProduct(ctx: ServiceContext, values: ProductFormValues, extras: RegistrationExtras): Promise<Product> {
+export async function registerProduct(ctx: ServiceContext, values: ProductFormValues, extras: RegistrationExtras, files?: FileBatch): Promise<Product> {
   const check = validateRegistration(values, extras, ctx.today)
   if (!check.ok) throw new ValidationError(check.errors)
   const plan = planCreateProduct(ctx, values)
@@ -63,6 +64,9 @@ export async function registerProduct(ctx: ServiceContext, values: ProductFormVa
   let offset = 1
   for (const fields of [check.value.deadlines.returnDeadline, check.value.deadlines.warranty]) {
     if (fields) parts.push(planCreateDeadline(ctx, plan.product.id, fields, { eventOffsetMs: offset++ }).changes)
+  }
+  if (files && files.files.length > 0) {
+    parts.push(planAddAttachments(ctx, { productId: plan.product.id }, files.files, { kind: files.kind, note: files.note, newProduct: true, eventOffsetMs: offset++ }).changes)
   }
   await ctx.repo.commit(mergeChanges(...parts), ctx.now)
   return plan.product

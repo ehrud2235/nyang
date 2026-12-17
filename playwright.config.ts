@@ -12,6 +12,9 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     locale: 'ko-KR',
     timezoneId: 'Asia/Seoul',
+    // 클라우드 컨테이너의 기본 로캘(POSIX)에서는 Chromium이 한글 내려받기 이름을 'download'로 바꾼다.
+    // 사용자 PC(Windows·UTF-8)와 같게 UTF-8 로캘로 실행한다.
+    launchOptions: { env: { ...process.env, LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8' } },
   },
   webServer: {
     command: 'npm run build && npm run preview',
