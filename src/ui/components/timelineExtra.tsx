@@ -39,7 +39,7 @@ export function useTimelineExtra(options: {
         {linked && (
           <a
             href={caseHref(linked.id)}
-            className="inline-flex max-w-full items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100 hover:underline"
+            className="tap-area inline-flex max-w-full items-center gap-1 rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-100 hover:underline"
             data-testid="timeline-case-link"
           >
             <ClipboardList className="size-3.5 shrink-0" aria-hidden />
@@ -50,10 +50,10 @@ export function useTimelineExtra(options: {
         )}
         {editable && event && (
           <>
-            <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => onEdit(event)} icon={<Pencil className="size-3.5" aria-hidden />}>
+            <Button size="sm" variant="ghost" className="px-2 sm:h-8" onClick={() => onEdit(event)} icon={<Pencil className="size-3.5" aria-hidden />}>
               수정
             </Button>
-            <Button size="sm" variant="ghost" className="h-8 px-2" onClick={() => onDelete(event)} icon={<Trash2 className="size-3.5" aria-hidden />}>
+            <Button size="sm" variant="ghost" className="px-2 sm:h-8" onClick={() => onDelete(event)} icon={<Trash2 className="size-3.5" aria-hidden />}>
               삭제
             </Button>
           </>

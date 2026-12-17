@@ -76,7 +76,25 @@ function subscribe(cb: () => void) {
   return () => window.removeEventListener('hashchange', cb)
 }
 
+/** 화면은 경로로만 정한다. 검색 조건처럼 query만 바뀌면 같은 화면이다(맨 위로 스크롤하지 않는다) */
 export function useRoute(): Route {
   const hash = useSyncExternalStore(subscribe, () => window.location.hash)
-  return useMemo(() => parseHash(hash), [hash])
+  const path = hash.split('?')[0] ?? ''
+  return useMemo(() => parseHash(path), [path])
+}
+
+/** 지금 주소(#/경로?query)의 query */
+export function currentHashParams(): URLSearchParams {
+  const hash = window.location.hash
+  const i = hash.indexOf('?')
+  return new URLSearchParams(i === -1 ? '' : hash.slice(i + 1))
+}
+
+/** 방문 기록을 늘리지 않고 주소의 query만 바꾼다. 상세로 갔다 돌아오면 이 주소로 돌아온다 */
+export function replaceHashParams(params: URLSearchParams): void {
+  const hash = window.location.hash
+  const base = hash.split('?')[0] || '#/'
+  const query = params.toString()
+  const next = query ? `${base}?${query}` : base
+  if (next !== hash) history.replaceState(history.state, '', next)
 }

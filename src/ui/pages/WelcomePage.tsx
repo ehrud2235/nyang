@@ -9,6 +9,7 @@ import { releaseAllTabUrls } from '../components/fileActions'
 import { Logo } from '../components/icons'
 import { toast } from '../components/toast'
 import { RestoreDialog } from '../dialogs/backupDialogs'
+import { StartDemoButton } from '../components/demo'
 
 const POINTS = [
   { Icon: CalendarClock, title: '반품 마감·보증 만료를 놓치지 않게', text: '확인한 날짜를 적어 두면 임박한 일정부터 알려 줍니다.' },
@@ -121,6 +122,15 @@ export function WelcomePage() {
               <Button className="mt-3" onClick={() => setRestoring(true)} icon={<ArchiveRestore className="size-4" aria-hidden />}>
                 백업 파일에서 복구
               </Button>
+            </Card>
+          )}
+          {FEATURES.demo && (
+            <Card className="mt-4 p-5">
+              <h2 className="font-bold">먼저 둘러보고 싶나요?</h2>
+              <p className="mt-1 text-[15px] text-stone-600">
+                가상의 물건 5개와 반품·보증 일정, 수리·교환 기록이 담긴 체험 공간을 엽니다. 체험 데이터는 따로 저장되고 [체험 끝내기]를 누르면 지워집니다.
+              </p>
+              <StartDemoButton className="mt-3" />
             </Card>
           )}
           <div className="mt-8 lg:hidden">

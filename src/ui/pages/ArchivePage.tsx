@@ -83,7 +83,7 @@ export function ArchivePage() {
                     type="button"
                     aria-pressed={kind === k}
                     onClick={() => setKind(k)}
-                    className="h-9 rounded-full border border-line bg-white px-3.5 text-sm font-semibold text-stone-600 aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700"
+                    className="h-11 rounded-full border border-line bg-white px-3.5 text-sm font-semibold text-stone-600 aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 sm:h-9"
                   >
                     {k === 'ALL' ? '전체' : ATTACHMENT_KIND_LABEL[k]}{' '}
                     <span className="font-normal tabular-nums text-stone-500">{k === 'ALL' ? scoped.length : counts[k]}</span>
@@ -96,7 +96,7 @@ export function ArchivePage() {
                   aria-label="물건으로 거르기"
                   value={productId}
                   onChange={(e) => setProductId(e.target.value)}
-                  className="h-10 w-full rounded-xl border border-line bg-white px-3 pr-8 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100 sm:w-56"
+                  className="h-11 w-full rounded-xl border border-line bg-white px-3 pr-8 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100 sm:w-56"
                 >
                   <option value="">모든 물건</option>
                   {productsWithFiles.map((p) => (
@@ -114,7 +114,7 @@ export function ArchivePage() {
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="파일 이름·메모·물건 이름으로 검색"
-                  className="h-10 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+                  className="h-11 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
                 />
               </label>
             </div>

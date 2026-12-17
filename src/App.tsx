@@ -6,6 +6,9 @@ import { urgentCount } from './domain/dashboard'
 import { Button } from './ui/components/Button'
 import { ConfirmHost } from './ui/components/Modal'
 import { Toaster } from './ui/components/toast'
+import { DemoBanner } from './ui/components/demo'
+import { UpdateBanner, showUpdateBanner } from './ui/components/pwa'
+import { usePwa } from './app/pwa'
 import { Shell } from './ui/layout/Shell'
 import { FEATURES } from './app/features'
 import { ArchivePage } from './ui/pages/ArchivePage'
@@ -56,8 +59,10 @@ function RouteView({ route }: { route: Route }) {
 }
 
 function Gate() {
-  const { state, reopen, snapshot, today } = useWorkspace()
+  const { state, reopen, snapshot, today, mode } = useWorkspace()
   const route = useRoute()
+  const pwa = usePwa()
+  const update = showUpdateBanner(pwa)
   const badges = useMemo(() => (snapshot ? { tasks: urgentCount(snapshot, today) } : {}), [snapshot, today])
 
   useEffect(() => {
@@ -92,9 +97,27 @@ function Gate() {
       </div>
     )
   }
-  if (state.kind === 'onboarding') return <WelcomePage />
+  if (state.kind === 'onboarding') {
+    return (
+      <>
+        {update && (
+          <div className="sticky top-0 z-20" data-sticky>
+            <UpdateBanner />
+          </div>
+        )}
+        <WelcomePage />
+      </>
+    )
+  }
+  const banner =
+    update || mode === 'demo' ? (
+      <>
+        {update && <UpdateBanner />}
+        {mode === 'demo' && <DemoBanner />}
+      </>
+    ) : undefined
   return (
-    <Shell route={route} badges={badges}>
+    <Shell route={route} badges={badges} banner={banner}>
       <RouteView route={route} />
     </Shell>
   )

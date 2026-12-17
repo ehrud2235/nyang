@@ -13,10 +13,11 @@ import { TaskRow, WarrantyBadge } from '../components/deadlines'
 import { Card, PageHeader, SectionCard } from '../components/display'
 import { ProductRow, productHref } from '../components/ProductCard'
 import { BackupReminderRow } from '../dialogs/backupDialogs'
+import { StartDemoButton } from '../components/demo'
 import { useCaseActions } from '../dialogs/caseDialogs'
 import { useDeadlineActions } from '../dialogs/deadlineDialogs'
 
-function FirstRun() {
+function FirstRun({ offerDemo }: { offerDemo: boolean }) {
   const steps = [
     { n: 1, title: '물건 등록', text: '제품명만 있어도 됩니다. 구매일·가격·구매처는 아는 만큼만.' },
     { n: 2, title: '확인한 날짜 입력', text: '판매처·보증서에서 확인한 반품 마감일과 보증 만료일을 적어 두세요.' },
@@ -37,7 +38,9 @@ function FirstRun() {
             <LinkButton href="#/products/new" variant="primary" icon={<Plus className="size-4" aria-hidden />}>
               첫 물건 등록하기
             </LinkButton>
+            {offerDemo && <StartDemoButton />}
           </div>
+          {offerDemo && <p className="mt-3 text-[13px] leading-relaxed text-stone-500">샘플은 따로 저장되어 내 기록과 섞이지 않고, 체험을 끝내면 지워집니다.</p>}
         </div>
         <ol className="space-y-3">
           {steps.map((s) => (
@@ -57,7 +60,7 @@ function FirstRun() {
 
 export function DashboardPage() {
   const snap = useSnapshot()
-  const { today } = useWorkspace()
+  const { today, mode } = useWorkspace()
   const d = useMemo(() => buildDashboard(snap, today), [snap, today])
   const summaries = useMemo(() => summarizeProducts(snap, today), [snap, today])
   const actions = useDeadlineActions()
@@ -65,7 +68,8 @@ export function DashboardPage() {
   const hasUrgent = d.urgent.length > 0 || d.draftCases.length > 0
   // 백업 권장: 바뀐 내용이 있고 마지막 백업(없으면 만든 날)에서 14일이 지났을 때 (DEC-59)
   const backup = useMemo(() => backupStatus(snap, today), [snap, today])
-  const showBackup = FEATURES.backup && backup.due
+  // 체험 공간은 백업하지 않으므로 권하지 않는다 (DEC-66)
+  const showBackup = FEATURES.backup && mode === 'real' && backup.due
   const doneCount = d.recentlyDone.length + d.recentlyClosed.length
 
   return (
@@ -74,11 +78,20 @@ export function DashboardPage() {
         title="오늘 확인할 일"
         subtitle={
           <>
-            {formatDate(today)} · 등록한 물건{' '}
-            <a href="#/products" className="font-semibold text-brand-700 underline-offset-2 hover:underline">
-              {d.totalProducts}개
+            {formatDate(today)} ·{' '}
+            <a href="#/products" className="tap font-semibold text-brand-700 underline-offset-2 hover:underline">
+              등록한 물건 {d.totalProducts}개
             </a>
-            {d.activeProducts < d.totalProducts && <> (사용·보관 중 {d.activeProducts}개)</>}
+            {d.activeProducts < d.totalProducts && (
+              <>
+                {' '}
+                (
+                <a href="#/products?status=ACTIVE" className="tap font-semibold text-brand-700 underline-offset-2 hover:underline">
+                  사용·보관 중 {d.activeProducts}개
+                </a>
+                )
+              </>
+            )}
           </>
         }
         actions={
@@ -90,7 +103,7 @@ export function DashboardPage() {
         }
       />
       {d.totalProducts === 0 ? (
-        <FirstRun />
+        <FirstRun offerDemo={FEATURES.demo && mode === 'real'} />
       ) : (
         <div className="space-y-5">
           <SectionCard
@@ -98,7 +111,7 @@ export function DashboardPage() {
             icon={<Siren className="size-5 text-red-600" aria-hidden />}
             description="기한이 지났거나 곧 다가오는 일입니다. 기한이 지난 일부터 보여 줍니다."
             actions={
-              <a href="#/tasks" className="text-sm font-semibold text-brand-700 hover:underline">
+              <a href="#/tasks" className="tap text-sm font-semibold text-brand-700 hover:underline">
                 관리 센터
               </a>
             }
@@ -130,7 +143,7 @@ export function DashboardPage() {
                     {d.next ? (
                       <p className="mt-0.5 text-sm text-stone-600">
                         다음 일정: {DEADLINE_TYPE_LABEL[d.next.deadline.type]} ·{' '}
-                        <a href={productHref(d.next.product.id)} className="font-semibold hover:underline">
+                        <a href={productHref(d.next.product.id)} className="tap font-semibold hover:underline">
                           {d.next.product.name}
                         </a>{' '}
                         · {formatDate(d.next.deadline.dueDate)} ({dDayLabel(d.next.daysLeft)})
@@ -197,7 +210,7 @@ export function DashboardPage() {
           )}
 
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-            <SectionCard title="최근 등록한 물건" icon={<FileText className="size-4 text-stone-400" aria-hidden />} actions={<a href="#/products" className="text-sm font-semibold text-brand-700 hover:underline">전체 보기</a>}>
+            <SectionCard title="최근 등록한 물건" icon={<FileText className="size-4 text-stone-400" aria-hidden />} actions={<a href="#/products" className="tap text-sm font-semibold text-brand-700 hover:underline">전체 보기</a>}>
               <div className="-mx-5 -mb-5 divide-y divide-line border-t border-line">
                 {d.recentProducts.map((p) => {
                   const w = summaries.get(p.id)?.warranty
@@ -210,7 +223,7 @@ export function DashboardPage() {
                 {d.recentActivity.map((e) => (
                   <li key={e.id} className="flex items-start justify-between gap-3 text-sm">
                     <span className="min-w-0">
-                      <a href={productHref(e.productId)} className="font-semibold hover:text-brand-700">
+                      <a href={productHref(e.productId)} className="tap font-semibold hover:text-brand-700">
                         {e.productName}
                       </a>
                       <span className="text-stone-700"> · {e.title}</span>

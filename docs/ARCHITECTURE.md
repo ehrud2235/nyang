@@ -10,7 +10,7 @@
 | 빌드 | Vite | 8.4 |
 | UI | Tailwind CSS(v4, @tailwindcss/vite), Lucide Icons(lucide-react) | 4.3 / 1.93 |
 | 저장 | IndexedDB(`idb` 래퍼) | idb 8.0 |
-| PWA | Web App Manifest + Service Worker(빌드 시 생성) | — |
+| PWA | Web App Manifest + Service Worker(빌드 시 자체 플러그인 `build/pwa.ts`가 생성, DEC-18·DEC-67) | — |
 | 테스트 | Vitest(+fake-indexeddb), Playwright(@playwright/test) | 5.1 / 1.63 |
 | 배포 | 정적 파일(`dist/`), 해시 라우팅이라 서버 설정 불필요 | — |
 
@@ -21,19 +21,20 @@
 ```
 ┌──────────────────────────── Application UI (src/ui, src/app) ─────────────────────────────┐
 │ pages: Dashboard · Products · ProductForm · ProductDetail · Case · Tasks · Archive · Settings│
-│ app: 해시 라우터, WorkspaceContext(스냅샷·today·서비스 실행·오류 처리)                       │
+│ app: 해시 라우터, WorkspaceContext(스냅샷·today·서비스 실행·오류 처리·체험 모드), pwa(오프라인·새 버전) │
 └───────────────────────────────▲──────────────────────────────────────────────────────────┘
                                 │ 호출(입력값) / 결과(스냅샷 갱신)
 ┌───────────────────────────── Application Services (src/services) ─────────────────────────┐
-│ productService · deadlineService · caseService · attachmentService · eventService ·        │
-│ backupService — 검증 → 변경 묶음(ChangeSet) 생성 → repository.commit() 한 번에 저장         │
+│ productService · deadlineService · caseService · attachmentService · recordService ·       │
+│ workspaceService · backupService · demoService(체험 샘플, 필요할 때만 불러옴)                │
+│ — 검증 → 변경 묶음(ChangeSet) 생성 → repository.commit() 한 번에 저장                        │
 └──────────────▲───────────────────────────────────────────────▲────────────────────────────┘
                │ 순수 함수                                       │ 인터페이스
 ┌──────────── Domain (src/domain, 순수 TS) ───────────┐  ┌──── Persistence (src/data) ───────┐
 │ types · labels · dates · validation · deadlines ·   │  │ Repository 인터페이스               │
 │ cases · attachments · timeline(Timeline Engine) ·   │  │ IdbRepository(IndexedDB 구현)       │
-│ dashboard(Dashboard Aggregator) · search · files ·  │  │ workspaces(실제/체험 DB 선택)        │
-│ sha256 · backup(형식·검증)                           │  │ sampleData(체험용)                  │
+│ dashboard(Dashboard Aggregator) · search · files ·  │  │ workspaces(실제/체험 DB 선택·삭제)   │
+│ sha256 · backup(형식·검증) · jsonScan(큰 JSON 읽기)  │  │                                     │
 └─────────────────────────────────────────────────────┘  └─────────────────────────────────────┘
 ```
 
@@ -49,9 +50,18 @@
 | 3 Deadline Management | `services/deadlineService.ts` + `domain/deadlines.ts`, `domain/dates.ts` |
 | 4 Service Case Management | `services/caseService.ts` + `domain/cases.ts` |
 | 5 Attachment Management | `services/attachmentService.ts` + `domain/files.ts`(형식 검사), `domain/sha256.ts`, `domain/attachments.ts`(보관함 목록·검색·중복) / 화면: `ui/components/FilePicker.tsx`·`attachments.tsx`·`fileActions.ts`, `ui/dialogs/attachmentDialogs.tsx`, `ui/pages/ArchivePage.tsx` |
-| 6 Timeline Engine | `domain/timeline.ts` + `services/eventService.ts` |
+| 6 Timeline Engine | `domain/timeline.ts`(정렬·표시) + 각 서비스가 같은 변경 묶음에 기록을 넣음(`services/changes.ts`), 사용자 기록은 `services/recordService.ts` |
 | 7 Dashboard Aggregator | `domain/dashboard.ts` |
 | 8 Local Persistence Layer | `data/repository.ts`, `data/idbRepository.ts`, `data/workspaces.ts` |
+
+설계서 §06의 8요소 밖에서 Phase 5~6에 더한 모듈:
+
+| 기능 | 모듈 |
+|---|---|
+| 검색·필터·정렬(R-11, DEC-63·64) | `domain/search.ts`(색인·조건·정렬·주소 변환, 순수 함수) / 화면: `ui/pages/ProductsPage.tsx` |
+| 백업·복구(R-12) | `domain/backup.ts`·`domain/jsonScan.ts`, `services/backupService.ts`, `ui/dialogs/backupDialogs.tsx` (§6) |
+| 샘플 체험 공간(DEC-16·66) | `services/demoService.ts`(샘플 만들기, 따로 나눈 파일), `data/workspaces.ts`(체험 저장소 지우기), `app/WorkspaceContext.tsx`(startDemo·endDemo·deleteAllData), `ui/components/demo.tsx`(배너·버튼) |
+| 오프라인·새 버전(DEC-18·67) | `build/pwa.ts`·`build/sw-template.js`(빌드 시 `sw.js` 생성), `app/pwa.ts`(등록·상태), `ui/components/pwa.tsx`(배너·설정 카드), `public/manifest.webmanifest`·`public/icons/` (§7) |
 
 ## 3. 저장소 인터페이스 (향후 동기화 대비)
 
@@ -81,6 +91,7 @@ interface Repository {
 - 해시 라우팅을 쓴다(`#/`, `#/products`, `#/products/new`, `#/products/:id`, `#/products/:id/edit`, `#/cases/:id`, `#/tasks`, `#/archive`, `#/settings`).
   - 정적 호스팅에서 서버 리라이트 없이 새로고침과 딥링크가 동작한다.
   - 의존성 없는 소형 라우터(`app/router.ts`)를 쓴다.
+  - 내 물건의 검색 조건은 주소 뒤 `?q=…&cat=…&sort=…`에 담는다(`currentHashParams`·`replaceHashParams`). 바꿀 때는 방문 기록을 늘리지 않고 바꿔 쓴다(DEC-64).
 - `WorkspaceContext`가 하는 일:
   - 앱 시작 시 워크스페이스 존재 여부를 확인하고, 없으면 시작 화면(워크스페이스 만들기 / 백업에서 복구 / 샘플 체험)을 띄운다.
   - 서비스 실행 래퍼 `run()`이 오류를 사용자 문구로 바꾸고 토스트로 알린다.
@@ -129,14 +140,40 @@ interface Repository {
 
 **백업 권장:** `backupStatus()`가 마지막 백업·변경 여부·지난 일수를 계산한다. 조건(DEC-59)을 채우면 대시보드 "지금 처리할 일"에 [백업하기] 줄을 보인다.
 
-## 7. PWA
+## 7. PWA (DEC-18, DEC-67)
 
-- 빌드할 때 Vite 플러그인(`vite.config.ts`의 소형 플러그인)이 `sw.js`를 만든다. 빌드 산출물 목록으로 앱 셸을 미리 캐시하고, 버전은 산출물 해시로 정한다.
-- 캐시 전략:
-  - 내비게이션: 네트워크 우선, 실패하면 캐시된 `index.html`.
-  - 해시된 정적 자산: 캐시 우선.
-- 새 버전이 설치되면 화면 위에 "새 버전 적용" 배너를 띄운다. 사용자가 눌렀을 때만 교체한다(입력 중인 폼 보호).
-- SW는 프로덕션 빌드와 보안 컨텍스트(https, localhost)에서만 등록한다.
+모듈: `build/pwa.ts`(Vite 플러그인), `build/sw-template.js`(서비스 워커 틀), `src/app/pwa.ts`(등록·상태), `src/ui/components/pwa.tsx`(배너·설정 카드), `public/manifest.webmanifest`, `public/icons/`(`scripts/make-icons.mjs`로 생성).
+
+- **만들기:** `vite build`의 마지막 단계(`writeBundle`)에서 실행한다.
+  - `dist/` 전체 파일 목록을 만든다(`sw.js`·`.map`·OS 파일 제외).
+  - 틀과 각 파일의 SHA-256으로 버전(12자리)을 정하고, 틀의 자리에 버전과 목록을 넣어 `dist/sw.js`를 쓴다.
+  - `index.html`은 범위 주소(`./`)로 저장한다. 지금은 10개 파일, 약 580kB다.
+- **설치:**
+  - 목록의 파일을 HTTP 캐시를 거치지 않고(`cache: 'reload'`) 받아 `afterbuy-app-<버전>` 캐시에 넣는다.
+  - 하나라도 받지 못하면 그 캐시를 지우고 설치를 실패시킨다(반쪽 캐시 방지).
+  - 설치 뒤 곧바로 활성화하지 않고 기다린다(skipWaiting 없음).
+- **활성화:**
+  - `afterbuy-meta` 캐시에 `{current, previous}`를 적는다.
+  - 지금 버전과 바로 전 버전 캐시만 남기고, 나머지 `afterbuy-app-*` 캐시를 지운다.
+  - 그다음 `clients.claim()`을 부른다.
+- **요청 처리:**
+  - 앱 주소(범위 루트·`index.html`)로 이동하면: **지금 버전 캐시** → 없으면 네트워크 → 그래도 안 되면 다른 버전 캐시.
+    - 초안의 "네트워크 우선"과 다르다. 화면과 그 화면이 부르는 파일을 늘 같은 버전으로 묶고, 새 버전은 사용자가 적용할 때만 바꾸기 위해서다(DEC-67).
+  - 미리 저장한 파일과 `assets/` 아래 파일: 지금 버전 캐시 → 다른 버전 캐시(전 버전 화면이 늦게 부르는 파일) → 네트워크.
+  - 그 밖의 요청(다른 출처, GET이 아닌 요청, 범위 밖, 다른 이동)에는 관여하지 않는다.
+- **새 버전 흐름:**
+  - 확인 시점: 페이지가 `./sw.js`를 등록할 때, 1시간마다, 탭으로 돌아왔을 때(10분 지난 경우), 설정 [새 버전 확인].
+  - 새 서비스 워커가 기다리면 화면 위에 배너를 띄운다.
+  - [지금 적용]을 누르면 `SKIP_WAITING` 메시지를 보낸다. 새 버전이 활성화되면 누른 탭만 새로 불러온다(4초 안에 바뀌지 않으면 그냥 새로 불러옴).
+  - 등록·수정 화면에서는 적용 전에 확인을 받는다.
+  - 다른 탭은 새로 불러오지 않고 "다른 탭에서 새 버전을 적용했습니다" [새로고침]만 보인다(작성 중인 내용 보호).
+- **개발 서버:** 개발 서버와 미리보기가 같은 포트(5180)를 쓴다(DEC-17). 그래서 개발 서버는 `/sw.js`에 스스로 지우는 서비스 워커를 준다(캐시 삭제 → 등록 해제 → 열린 창 새로 불러오기). 미리보기에서 설치된 서비스 워커가 개발 화면을 가로채지 않는다.
+- **설치(앱으로):**
+  - 매니페스트: 이름 '산 다음 · AFTERBUY', 짧은 이름 '산 다음', standalone, 시작 주소·범위 `./`. 아이콘은 192·512·maskable 512이고, apple-touch-icon(180)을 따로 둔다.
+  - 브라우저가 `beforeinstallprompt`를 주면 설정에 [앱으로 설치]를 보인다. 아니면 브라우저 메뉴로 설치하라고 안내한다.
+- **동작 조건:** 프로덕션 빌드와 보안 컨텍스트(https 또는 localhost)에서만 등록한다.
+  - `http://192.168.x.x`처럼 보안 컨텍스트가 아니면 서비스 워커가 없다. 설정에 "이 주소에서는 쓸 수 없음"을 보이고, 앱은 온라인으로만 동작한다.
+- 캐시에는 앱 파일만 넣는다. 사용자 데이터는 IndexedDB에만 있다(DATA_MODEL §5).
 
 ## 8. 보안·개인정보
 
@@ -166,5 +203,7 @@ interface Repository {
 | RISK-06 | 포트·주소 변경으로 다른 출처 | 데이터가 안 보임 | 고정 포트 5180, README·설정 화면 안내 |
 | RISK-07 | 복구 중 오류 | 데이터 반쪽 손상 | 사전 전체 검증 + 단일 트랜잭션 + 사전 백업 권장 |
 | RISK-08 | 여러 탭 동시 사용 | 오래된 화면 | 탭 복귀 시 스냅샷 재조회, DB 버전 변경 시 안내 |
-| RISK-09 | 서비스워커 캐시로 구버전 고착 | 수정 미반영 | 해시 기반 버전, 업데이트 배너, 개발 모드에서는 SW 미사용 |
-| RISK-10 | 체험 데이터와 실제 데이터 혼동 | 실제 데이터 오염 | 별도 DB, 상시 배너, 체험 종료 시 삭제 |
+| RISK-09 | 서비스워커 캐시로 구버전 고착·버전 섞임 | 수정 미반영, 화면 오류 | 내용 해시 버전, 화면과 파일을 같은 버전 캐시에서, 바로 전 버전 캐시 유지, 업데이트 배너와 설정 [새 버전 확인], 개발 서버는 스스로 지우는 SW(DEC-67) |
+| RISK-10 | 체험 데이터와 실제 데이터 혼동 | 실제 데이터 오염 | 별도 DB, 탭별 모드, 상시 배너, 체험 중 백업·복구 막기, 체험 종료 시 체험 DB만 삭제(DEC-66) |
+| RISK-11 | 새 버전 적용으로 작성 중인 내용 손실 | 입력 손실 | 사용자가 누를 때만 적용, 등록·수정 화면에서는 확인, 다른 탭은 새로 불러오지 않음(DEC-67) |
+| RISK-12 | 데이터가 많아지면 느려짐 | 쓰기 불편 | 검색 색인 재사용, 화면 밖 목록 그리기 미루기, 스캐너 선형 시간, 500개 기준 속도 테스트(DEC-69, E2E-N06) |

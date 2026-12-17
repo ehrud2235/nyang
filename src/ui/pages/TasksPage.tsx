@@ -150,7 +150,7 @@ export function TasksPage() {
             role="tab"
             aria-selected={tab === key}
             onClick={() => setTab(key)}
-            className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg text-[15px] font-semibold text-stone-500 aria-selected:bg-brand-50 aria-selected:text-brand-700"
+            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-lg text-[15px] font-semibold text-stone-500 aria-selected:bg-brand-50 aria-selected:text-brand-700"
           >
             {label}
             <span className="rounded-full bg-stone-100 px-2 text-xs text-stone-600">{count}</span>
@@ -166,7 +166,7 @@ export function TasksPage() {
               type="button"
               aria-pressed={type === t}
               onClick={() => setType(t)}
-              className="h-9 rounded-full border border-line bg-white px-3.5 text-sm font-semibold text-stone-600 aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700"
+              className="h-11 rounded-full border border-line bg-white px-3.5 text-sm font-semibold text-stone-600 aria-pressed:border-brand-500 aria-pressed:bg-brand-50 aria-pressed:text-brand-700 sm:h-9"
             >
               {t === 'ALL' ? '전체' : t === 'CASES' ? '관리 건' : DEADLINE_TYPE_LABEL[t]}
             </button>
@@ -180,7 +180,7 @@ export function TasksPage() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="제목·물건 이름·메모·접수번호로 검색"
-            className="h-10 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+            className="h-11 w-full rounded-xl border border-line bg-white pl-9 pr-3 text-base outline-none focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
           />
         </label>
       </div>

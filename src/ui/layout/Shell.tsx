@@ -95,14 +95,19 @@ export function Shell({ route, children, badges = {}, banner }: { route: Route; 
         </div>
       </aside>
 
-      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-paper/95 px-4 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-line bg-paper/95 px-4 backdrop-blur lg:hidden" data-sticky>
         <Logo compact />
-        <a href="#/settings" className="rounded-xl p-2.5 text-stone-600 hover:bg-stone-200/60" aria-label="설정·데이터">
+        <a href="#/settings" className="grid size-11 place-items-center rounded-xl text-stone-600 hover:bg-stone-200/60" aria-label="설정·데이터">
           <Settings className="size-5" />
         </a>
       </header>
 
-      {banner}
+      {/* 체험 모드·새 버전 안내: 모바일은 머리글 아래, PC는 화면 맨 위에 고정 */}
+      {banner && (
+        <div className="sticky top-14 z-20 lg:top-0" data-sticky>
+          {banner}
+        </div>
+      )}
       <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 lg:px-10 lg:pb-14 lg:pt-8">{children}</main>
 
       <nav

@@ -157,7 +157,7 @@ function MaintenanceHistory({ records, today, actions }: { records: MaintenanceR
               <span className="font-semibold">{d.title}</span>
               <DueBadge deadline={d} today={today} />
               {r.cost !== null && <span className="text-sm tabular-nums text-stone-700">비용 {formatWon(r.cost)}</span>}
-              <Button size="sm" variant="ghost" className="ml-auto h-8 px-2" onClick={() => actions.reopen(d)} icon={<RotateCcw className="size-3.5" aria-hidden />}>
+              <Button size="sm" variant="ghost" className="ml-auto px-2 sm:h-8" onClick={() => actions.reopen(d)} icon={<RotateCcw className="size-3.5" aria-hidden />}>
                 되돌리기
               </Button>
             </div>
@@ -175,6 +175,44 @@ function MaintenanceHistory({ records, today, actions }: { records: MaintenanceR
         </Button>
       )}
     </div>
+  )
+}
+
+/** 모바일·태블릿(한 줄 배치)에서 긴 상세 화면의 구역으로 바로 가는 버튼 (INFORMATION_ARCHITECTURE: 섹션 칩) */
+const JUMPS = [
+  ['purchase', '구매'],
+  ['return', '반품'],
+  ['warranty', '보증·수리'],
+  ['files', '첨부'],
+  ['maintenance', '유지보수'],
+  ['timeline', '타임라인'],
+] as const
+
+/** 고정된 머리 영역(상단 바·체험 배너) 아래로 구역의 제목이 오게 스크롤하고, 그 구역으로 초점을 옮긴다 */
+function jumpToSection(id: string): void {
+  const target = document.getElementById(id)
+  if (!target) return
+  const stickyBottom = Math.max(0, ...Array.from(document.querySelectorAll<HTMLElement>('[data-sticky]'), (e) => e.getBoundingClientRect().bottom))
+  const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  window.scrollTo({ top: window.scrollY + target.getBoundingClientRect().top - stickyBottom - 12, behavior: reduce ? 'auto' : 'smooth' })
+  if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1')
+  target.focus({ preventScroll: true })
+}
+
+function SectionJumps() {
+  return (
+    <nav aria-label="구역 바로가기" className="mb-5 grid grid-cols-3 gap-2 sm:grid-cols-6 lg:hidden" data-testid="section-jumps">
+      {JUMPS.map(([id, label]) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => jumpToSection(id)}
+          className="h-11 rounded-xl border border-line bg-white px-2 text-sm font-semibold text-stone-700 outline-none hover:bg-stone-50 focus-visible:ring-4 focus-visible:ring-brand-100"
+        >
+          {label}
+        </button>
+      ))}
+    </nav>
   )
 }
 
@@ -201,7 +239,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   const caseMap = useMemo(() => new Map(snap.cases.map((c) => [c.id, c])), [snap.cases])
   const history = useMemo(() => maintenanceHistory(snap, productId), [snap, productId])
 
-  if (!detail) return <NotFoundPage message="이 물건을 찾을 수 없습니다." />
+  if (!detail) return <NotFoundPage message="이 물건을 찾을 수 없습니다. 삭제되었거나 다른 탭에서 삭제되었을 수 있습니다." />
   const { product, timeline, deadlines, attachments } = detail
   const returnCases = cases.all.filter((i) => RETURN_SIDE_TYPES.includes(i.serviceCase.type))
   const repairCases = cases.all.filter((i) => !RETURN_SIDE_TYPES.includes(i.serviceCase.type))
@@ -262,7 +300,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
   return (
     <>
       <nav className="mb-3 text-sm text-stone-500" aria-label="위치">
-        <a href="#/products" className="hover:text-ink hover:underline">
+        <a href="#/products" className="tap hover:text-ink hover:underline">
           내 물건
         </a>
         <span className="mx-1.5" aria-hidden>
@@ -299,6 +337,8 @@ export function ProductDetailPage({ productId }: { productId: string }) {
         </div>
       </div>
 
+      <SectionJumps />
+
       {inactive && (
         <p className="mb-5 flex items-start gap-2 rounded-xl border border-line bg-white px-4 py-3 text-sm text-stone-600">
           <PackageX className="mt-0.5 size-4 shrink-0 text-stone-400" aria-hidden />
@@ -328,7 +368,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
             {nextCases.map((i) => (
               <li key={i.serviceCase.id} className="flex flex-wrap items-center gap-2 text-[15px]" data-testid="next-case">
                 <CaseTypeBadge type={i.serviceCase.type} />
-                <a href={caseHref(i.serviceCase.id)} className="font-semibold hover:text-brand-700 hover:underline">
+                <a href={caseHref(i.serviceCase.id)} className="tap font-semibold hover:text-brand-700 hover:underline">
                   {i.serviceCase.title}
                 </a>
                 <CaseStatusBadge status={i.serviceCase.status} />
@@ -341,7 +381,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
       {/* 모바일은 한 줄로 설계서 순서(구매·반품·보증·첨부·유지보수·기본 정보·타임라인), PC는 왼쪽 일정·오른쪽 첨부와 타임라인 */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="contents lg:block lg:space-y-5">
-          <SectionCard className="order-1" title="구매 정보" icon={<ReceiptText className="size-5 text-brand-600" aria-hidden />}>
+          <SectionCard className="order-1" id="purchase" title="구매 정보" icon={<ReceiptText className="size-5 text-brand-600" aria-hidden />}>
             <dl className="divide-y divide-line" data-testid="purchase-info">
               <InfoRow label="구매일">{product.purchaseDate ? formatDate(product.purchaseDate) : <Empty />}</InfoRow>
               <InfoRow label="구매가격">{product.purchasePrice !== null ? formatWon(product.purchasePrice) : <Empty />}</InfoRow>
@@ -516,6 +556,7 @@ export function ProductDetailPage({ productId }: { productId: string }) {
 
           <SectionCard
             className="order-7"
+            id="timeline"
             title="전체 타임라인"
             icon={<History className="size-5 text-brand-600" aria-hidden />}
             description="구매부터 수정·일정·수리 기록까지 날짜 순서로 보여 줍니다."

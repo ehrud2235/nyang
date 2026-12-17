@@ -41,7 +41,7 @@ export function Modal({ title, onClose, children, footer, size = 'md', onSubmit 
     <>
       <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
         <h2 className="text-lg font-bold">{title}</h2>
-        <button type="button" onClick={onClose} className="-mr-2 rounded-lg p-2 text-stone-500 hover:bg-stone-100" aria-label="닫기">
+        <button type="button" onClick={onClose} className="-mr-2 grid size-11 place-items-center rounded-lg text-stone-500 hover:bg-stone-100 sm:size-9" aria-label="닫기">
           <X className="size-5" />
         </button>
       </div>

@@ -61,7 +61,7 @@ export function ProductFormPage({ productId }: { productId?: string }) {
   const places = useMemo(() => unique(snap.products.map((p) => p.purchasePlace)), [snap.products])
   const brands = useMemo(() => unique(snap.products.map((p) => p.brand)), [snap.products])
 
-  if (productId && !existing) return <NotFoundPage message="수정할 물건을 찾을 수 없습니다." />
+  if (productId && !existing) return <NotFoundPage message="수정할 물건을 찾을 수 없습니다. 삭제되었거나 다른 탭에서 삭제되었을 수 있습니다." />
 
   const set = (key: keyof ProductFormValues) => (v: string) => {
     setValues((s) => ({ ...s, [key]: v }))

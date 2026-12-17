@@ -94,7 +94,7 @@ export function AttachmentRow({
   handlers: AttachmentHandlers
 }) {
   const a = attachment
-  const iconButton = 'inline-flex h-9 items-center gap-1 rounded-lg px-2 text-sm font-semibold text-stone-600 hover:bg-stone-100 hover:text-ink sm:size-9 sm:justify-center sm:px-0'
+  const iconButton = 'inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold text-stone-600 hover:bg-stone-100 hover:text-ink sm:size-9 sm:min-w-9 sm:px-0'
   return (
     <li className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 py-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]" data-testid="attachment-row" data-kind={a.kind}>
       <span className="row-span-2 sm:row-span-1">
@@ -104,7 +104,7 @@ export function AttachmentRow({
         <button
           type="button"
           onClick={() => handlers.open(a)}
-          className="max-w-full break-all text-left font-semibold text-ink hover:text-brand-700 hover:underline"
+          className="tap max-w-full break-all text-left font-semibold text-ink hover:text-brand-700 hover:underline"
           title={OPEN_HINT[openModeOf(a.fileType)]}
           data-testid="attachment-open"
         >
@@ -116,12 +116,12 @@ export function AttachmentRow({
         {(product || serviceCase) && (
           <p className="mt-0.5 flex flex-wrap gap-x-2 text-[13px]">
             {product && (
-              <a href={productHref(product.id)} className="font-semibold text-stone-700 hover:text-brand-700 hover:underline" data-testid="attachment-product">
+              <a href={productHref(product.id)} className="tap font-semibold text-stone-700 hover:text-brand-700 hover:underline" data-testid="attachment-product">
                 {product.name}
               </a>
             )}
             {serviceCase && (
-              <a href={caseHref(serviceCase.id)} className="font-semibold text-sky-800 hover:underline" data-testid="attachment-case">
+              <a href={caseHref(serviceCase.id)} className="tap font-semibold text-sky-800 hover:underline" data-testid="attachment-case">
                 {CASE_TYPE_LABEL[serviceCase.type]} 건 · {serviceCase.title}
               </a>
             )}
@@ -173,7 +173,7 @@ export function AttachmentChip({ attachment, onOpen }: { attachment: Attachment;
     <button
       type="button"
       onClick={() => onOpen(attachment)}
-      className="inline-flex max-w-full items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200"
+      className="tap-area inline-flex max-w-full items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-semibold text-stone-700 hover:bg-stone-200"
       title={OPEN_HINT[openModeOf(attachment.fileType)]}
       data-testid="timeline-attachment"
     >

@@ -1,7 +1,7 @@
 {
   "name": "afterbuy",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.6.0",
   "description": "산 다음 (AFTERBUY) — 구매 이후의 반품·보증·수리·유지보수를 관리하는 개인용 웹 앱",
   "type": "module",
   "scripts": {

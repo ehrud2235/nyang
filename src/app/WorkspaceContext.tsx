@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { openIdbRepository } from '../data/idbRepository'
 import type { Repository } from '../data/repository'
-import { activeDatabaseName, type WorkspaceMode, getWorkspaceMode } from '../data/workspaces'
+import { DEMO_DB_NAME, activeDatabaseName, deleteAllDatabases, deleteDemoDatabase, getWorkspaceMode, setWorkspaceMode, type WorkspaceMode } from '../data/workspaces'
 import { nowTimestamp, todayLocal } from '../domain/dates'
 import { ValidationError, describeError } from '../domain/errors'
 import type { LocalDate, Snapshot } from '../domain/types'
@@ -29,6 +29,12 @@ interface WorkspaceApi {
   refresh(): Promise<void>
   /** 저장소를 다시 연다 (체험 모드 전환, 복구 후 등) */
   reopen(): Promise<void>
+  /** 샘플 체험 공간을 새로 만들어 이 탭에서 연다. 실제 저장소는 건드리지 않는다 */
+  startDemo(): Promise<boolean>
+  /** 체험 저장소를 지우고 이 탭을 실제 저장소로 되돌린다 */
+  endDemo(): Promise<void>
+  /** 실제 저장소(와 남은 체험 저장소)를 지우고 시작 화면으로 간다. 설정 › 위험 구역 */
+  deleteAllData(): Promise<boolean>
 }
 
 const Ctx = createContext<WorkspaceApi | null>(null)
@@ -61,7 +67,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const snapshotRef = useRef<Snapshot | null>(null)
   const today = useToday()
 
-  const load = useCallback(async () => {
+  const load = useCallback(async function loadWorkspace(): Promise<void> {
     setState({ kind: 'loading' })
     repoRef.current?.close()
     repoRef.current = null
@@ -70,12 +76,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const currentMode = getWorkspaceMode()
       setMode(currentMode)
       const r = await openIdbRepository(activeDatabaseName(currentMode), {
-        onVersionChange: () =>
-          setState({ kind: 'error', message: '다른 탭에서 새 버전의 앱이 열렸습니다. 이 페이지를 새로고침해 주세요.' }),
+        onVersionChange: (reason) =>
+          setState({
+            kind: 'error',
+            message:
+              reason === 'delete'
+                ? '다른 탭에서 이 저장 공간을 지웠습니다(체험 시작·끝내기, 모든 데이터 삭제 등). 새로고침하면 지금 상태로 다시 엽니다.'
+                : '다른 탭에서 새 버전의 앱이 열렸습니다. 이 페이지를 새로고침해 주세요.',
+          }),
       })
+      const ws = await r.getWorkspace()
+      if (!ws && currentMode === 'demo') {
+        // 체험 저장소가 비었다(다른 탭에서 체험을 끝냄 등): 빈 체험 DB를 지우고 실제 저장소로 돌아간다
+        r.close()
+        setWorkspaceMode('real')
+        await deleteDemoDatabase().catch(() => 'blocked')
+        return loadWorkspace()
+      }
       repoRef.current = r
       setRepo(r)
-      const ws = await r.getWorkspace()
       if (!ws) {
         snapshotRef.current = null
         setSnapshot(null)
@@ -153,9 +172,78 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [refresh],
   )
 
+  /** 이 탭의 연결을 먼저 닫는다(닫지 않으면 지우기가 이 탭 자신에게 막힌다) */
+  const closeCurrent = useCallback(() => {
+    // 스냅샷을 비우기 전에 화면을 '불러오는 중'으로 바꿔, 스냅샷 없이 화면을 그리는 순간이 없게 한다
+    setState({ kind: 'loading' })
+    repoRef.current?.close()
+    repoRef.current = null
+    snapshotRef.current = null
+    setRepo(null)
+    setSnapshot(null)
+  }, [])
+
+  const startDemo = useCallback(async (): Promise<boolean> => {
+    // 체험 중인 탭에서는 열지 않는다(자기 연결이 체험 저장소 지우기를 막는다). 화면에서도 버튼을 보이지 않는다
+    if (getWorkspaceMode() === 'demo') return false
+    try {
+      // 남아 있던 체험 저장소(탭을 그냥 닫은 경우 등)는 지우고 새로 만든다
+      if ((await deleteDemoDatabase()) === 'blocked') {
+        toast.error('다른 탭에서 체험 공간을 쓰고 있어 새로 준비하지 못했습니다. 그 탭을 닫고 다시 시도해 주세요.')
+        return false
+      }
+      const { seedDemoWorkspace, drawSampleReceipt } = await import('../services/demoService')
+      const demo = await openIdbRepository(DEMO_DB_NAME)
+      try {
+        await seedDemoWorkspace(demo, { today: todayLocal(), now: new Date(), drawReceipt: drawSampleReceipt })
+      } finally {
+        demo.close()
+      }
+    } catch (e) {
+      await deleteDemoDatabase().catch(() => 'blocked')
+      toast.error(`샘플 체험 공간을 준비하지 못했습니다. ${describeError(e)}`)
+      return false
+    }
+    closeCurrent()
+    setWorkspaceMode('demo')
+    if (window.location.hash !== '#/') window.location.hash = '#/'
+    await load()
+    return true
+  }, [closeCurrent, load])
+
+  const endDemo = useCallback(async () => {
+    closeCurrent()
+    setWorkspaceMode('real')
+    const removed = await deleteDemoDatabase().catch(() => 'blocked' as const)
+    if (window.location.hash !== '#/') window.location.hash = '#/'
+    await load()
+    if (removed === 'blocked') toast.info('체험 공간을 연 다른 탭이 있어, 그 탭을 닫으면 샘플 데이터가 지워집니다.')
+  }, [closeCurrent, load])
+
+  const deleteAllData = useCallback(async (): Promise<boolean> => {
+    closeCurrent()
+    try {
+      if ((await deleteAllDatabases()) === 'blocked') {
+        setState({
+          kind: 'error',
+          message: '이 앱을 연 다른 탭이나 창이 있어 아직 지우지 못했습니다. 다른 탭을 모두 닫으면 삭제가 끝납니다. 그 뒤 새로고침해 주세요.',
+        })
+        return false
+      }
+    } catch (e) {
+      toast.error(`데이터를 지우지 못했습니다. ${describeError(e)}`)
+      await load()
+      return false
+    }
+    setWorkspaceMode('real')
+    if (window.location.hash !== '#/') window.location.hash = '#/'
+    await load()
+    return true
+  }, [closeCurrent, load])
+
   const api = useMemo<WorkspaceApi>(
-    () => ({ state, mode, snapshot, today, repo, createWorkspace, run, refresh, reopen: load }),
-    [state, mode, snapshot, today, repo, createWorkspace, run, refresh, load],
+    () => ({ state, mode, snapshot, today, repo, createWorkspace, run, refresh, reopen: load, startDemo, endDemo, deleteAllData }),
+    [state, mode, snapshot, today, repo, createWorkspace, run, refresh, load, startDemo, endDemo, deleteAllData],
   )
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>
 }

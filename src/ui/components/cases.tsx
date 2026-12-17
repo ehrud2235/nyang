@@ -39,14 +39,14 @@ export function CaseRow({ item, showProduct = true, actions }: { item: CaseItem;
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <CaseTypeBadge type={c.type} />
-          <a href={caseHref(c.id)} className="font-semibold text-ink hover:text-brand-700 hover:underline" data-testid="case-link">
+          <a href={caseHref(c.id)} className="tap font-semibold text-ink hover:text-brand-700 hover:underline" data-testid="case-link">
             {c.title}
           </a>
           <CaseStatusBadge status={c.status} />
         </div>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 text-[13px] text-stone-500">
           {showProduct && (
-            <a href={productHref(item.product.id)} className="font-semibold text-stone-700 hover:text-brand-700 hover:underline" data-testid="case-product">
+            <a href={productHref(item.product.id)} className="tap font-semibold text-stone-700 hover:text-brand-700 hover:underline" data-testid="case-product">
               {item.product.name}
             </a>
           )}

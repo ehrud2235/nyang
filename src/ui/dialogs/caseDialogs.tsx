@@ -558,7 +558,7 @@ function RecordDialog({
                     <button
                       type="button"
                       onClick={() => setUnlink((u) => [...u, a.id])}
-                      className="grid size-8 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200 hover:text-ink"
+                      className="grid size-11 shrink-0 place-items-center rounded-full text-stone-500 hover:bg-stone-200 hover:text-ink sm:size-8"
                       aria-label={`${a.fileName} 기록에서 빼기`}
                     >
                       <X className="size-3.5" aria-hidden />

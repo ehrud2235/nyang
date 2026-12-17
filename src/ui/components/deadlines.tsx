@@ -156,13 +156,13 @@ export function TaskRow({
   const linkedCase = d.caseId ? snap.cases.find((c) => c.id === d.caseId) : undefined
   const showTitle = d.type === 'CUSTOM_REMINDER' || d.type === 'MAINTENANCE' || d.title !== DEADLINE_TYPE_LABEL[d.type]
   return (
-    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:gap-4" data-testid="task-row" data-type={d.type} data-status={d.status}>
+    <li className="defer-paint flex flex-col gap-2 py-3 [contain-intrinsic-size:auto_5rem] sm:flex-row sm:items-center sm:gap-4" data-testid="task-row" data-type={d.type} data-status={d.status}>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <TypeBadge type={d.type} />
           {showTitle && <span className="font-semibold">{d.title}</span>}
           {showProduct && (
-            <a href={productHref(item.product.id)} className="font-semibold text-ink hover:text-brand-700 hover:underline" data-testid="task-product">
+            <a href={productHref(item.product.id)} className="tap font-semibold text-ink hover:text-brand-700 hover:underline" data-testid="task-product">
               {item.product.name}
             </a>
           )}
@@ -176,7 +176,7 @@ export function TaskRow({
           <span>· {DEADLINE_SOURCE_LABEL[d.type]}</span>
           {d.type === 'MAINTENANCE' && d.repeat && <span data-testid="task-repeat">· {repeatLabel(d.repeat)}</span>}
           {linkedCase && (
-            <a href={caseHref(linkedCase.id)} className="font-semibold text-sky-800 hover:underline" data-testid="task-case">
+            <a href={caseHref(linkedCase.id)} className="tap font-semibold text-sky-800 hover:underline" data-testid="task-case">
               · 관리 건: {linkedCase.title}
             </a>
           )}
@@ -235,7 +235,7 @@ export function DeadlineItem({
         {maintenance && <span data-testid="repeat-label"> · {deadline.repeat ? repeatLabel(deadline.repeat) : '반복 안 함'}</span>}
         {lastDone && <span data-testid="last-done"> · 지난번 완료 {formatDate(lastDone, false)}</span>}
         {linkedCase && (
-          <a href={caseHref(linkedCase.id)} className="font-semibold text-sky-800 hover:underline" data-testid="task-case">
+          <a href={caseHref(linkedCase.id)} className="tap font-semibold text-sky-800 hover:underline" data-testid="task-case">
             {' '}
             · 관리 건: {linkedCase.title}
           </a>

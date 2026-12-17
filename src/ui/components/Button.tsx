@@ -13,7 +13,8 @@ const VARIANT: Record<ButtonVariant, string> = {
   subtle: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
 }
 const SIZE: Record<ButtonSize, string> = {
-  sm: 'h-9 px-3 text-sm',
+  // 모바일은 손가락으로 누르기 쉽게 44px, 640px 이상(마우스)은 36px (R-13)
+  sm: 'h-11 min-w-11 px-3 text-sm sm:h-9 sm:min-w-9',
   md: 'h-11 px-4 text-[15px]',
 }
 

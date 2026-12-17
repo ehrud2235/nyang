@@ -15,7 +15,39 @@
 }
 
 html { -webkit-text-size-adjust: 100%; }
-body { background: var(--color-paper); color: var(--color-ink); }
+/* 한국어는 어절(띄어쓰기) 단위로 줄을 바꾼다. 띄어쓰기 없는 긴 이름은 넘치기 전에 아무 곳에서나 끊는다 */
+body { background: var(--color-paper); color: var(--color-ink); word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 모바일(640px 미만)에서 글자 링크의 누름 영역을 44px 높이로 넓히고 좌우도 조금 넓힌다(R-13).
+   여백을 같은 크기의 음수 여백으로 상쇄해 화면 배치는 바뀌지 않는다.
+   글자 상자 높이는 글자 크기(1em)보다 크므로 (44px − 1em)을 위아래로 나누면 늘 44px 이상이 된다. */
+@utility tap {
+  @media (width < 40rem) {
+    padding: calc((2.75rem - 1em) / 2) 0.25rem;
+    margin: calc((1em - 2.75rem) / 2) -0.25rem;
+  }
+}
+
+/* 배경이 있는 작은 알약(칩)은 모양을 그대로 두고, 보이지 않는 누름 영역만 위아래로 44px까지 넓힌다 */
+@utility tap-area {
+  @media (width < 40rem) {
+    position: relative;
+    &::after {
+      content: '';
+      position: absolute;
+      inset-inline: 0;
+      top: 50%;
+      height: max(100%, 2.75rem);
+      translate: 0 -50%;
+    }
+  }
+}
+
+/* 긴 목록에서 화면 밖 항목은 배치·그리기를 미룬다 (NFR-06: 물건 500개). 처음 크기는 짐작값, 한 번 그린 뒤에는 실제 크기를 기억한다 */
+@utility defer-paint {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 8rem;
+}
 
 /* PC에서 대화상자가 열려 있으면 알림을 위로 올려 대화상자 아래쪽 버튼을 가리지 않게 한다 (DEC-62) */
 @media (min-width: 64rem) {

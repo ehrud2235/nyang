@@ -89,6 +89,27 @@ describe('UT-BK-08 JSON 스캐너', () => {
     expect(await codeOf(doc, { threshold: 50, maxValueBytes: 300 })).toBeNull()
   })
 
+  it('떼어 낸 값(떼기 전에 읽은 부분 포함)은 기록 부분 크기에 세지 않는다: 경계값', async () => {
+    for (const size of [3, 1 << 16]) {
+      const bytes = enc.encode((await scan(doc, size, { threshold: 100 })).text).length
+      expect(await codeOf(doc, { threshold: 100, maxTextBytes: bytes }, size)).toBeNull()
+      expect(await codeOf(doc, { threshold: 100, maxTextBytes: bytes - 1 }, size)).toBe('TOO_MUCH_TEXT')
+    }
+  })
+
+  it('짧은 값이 아주 많아도 조각 크기와 상관없이 빨리 읽는다 (값 60만 개 · 1MB 조각, NFR-06)', async () => {
+    // 예전 구현은 문자열마다 조각 끝까지 역슬래시를 찾아 (문자열 수 × 조각 크기)만큼 걸렸다: 물건 500개 백업 검사에 브라우저에서 32초
+    const events = Array.from({ length: 100_000 }, (_, i) => ({ id: `e-${i}`, type: 'USER_EVENT', title: '사용 기록', description: '' }))
+    const json = JSON.stringify({ data: { events }, tail: 'a\\"b' })
+    const started = performance.now()
+    const r = await scan(json, 1 << 20)
+    const elapsed = performance.now() - started
+    const parsed = JSON.parse(r.text)
+    expect(parsed.data.events).toHaveLength(100_000)
+    expect(parsed.tail).toBe('a\\"b')
+    expect(elapsed).toBeLessThan(2000)
+  })
+
   it('restoreStrings: 파일 내용 자리만 남기고 나머지(키 포함)는 JSON.parse와 같은 값으로 되돌린다', async () => {
     const longKey = `k${'키'.repeat(60)}`
     const value = { data: { files: [{ base64: long }], notes: [`${'메모 "인용"\n'.repeat(20)}`] }, [longKey]: 1 }

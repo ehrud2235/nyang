@@ -28,7 +28,7 @@ export function CategoryIcon({ category, className = 'size-5' }: { category: Cat
 
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
-    <a href="#/" className="flex items-center gap-2.5 rounded-xl outline-none focus-visible:ring-4 focus-visible:ring-brand-100" aria-label="산 다음 대시보드">
+    <a href="#/" className="flex min-h-11 items-center gap-2.5 rounded-xl outline-none focus-visible:ring-4 focus-visible:ring-brand-100" aria-label="산 다음 대시보드">
       <span className="grid size-9 place-items-center rounded-xl bg-brand-600 text-white shadow-sm">
         <ReceiptText className="size-5" aria-hidden />
       </span>

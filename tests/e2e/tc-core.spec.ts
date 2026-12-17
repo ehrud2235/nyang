@@ -123,6 +123,10 @@ test('삭제: 연결 데이터 안내 후 확인해야 지워지고, 취소하�
   // 삭제된 물건 주소로 직접 들어오면 안내 화면
   await page.goto(detailUrl)
   await expect(page.getByRole('heading', { name: '찾을 수 없어요' })).toBeVisible()
+  await expect(page.getByText('이 물건을 찾을 수 없습니다. 삭제되었거나 다른 탭에서 삭제되었을 수 있습니다.')).toBeVisible()
+  // 없는 주소는 삭제 안내 없이 주소를 확인하라고 한다
+  await page.goto(`${BASE_URL}/#/nowhere`)
+  await expect(page.getByText('요청한 화면을 찾을 수 없습니다. 주소가 바르게 입력되었는지 확인하세요.', { exact: true })).toBeVisible()
 })
 
 test('검색과 보기 방식', async ({ page }) => {

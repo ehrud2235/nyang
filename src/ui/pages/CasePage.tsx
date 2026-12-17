@@ -45,7 +45,7 @@ export function CasePage({ caseId }: { caseId: string }) {
   })
   const attachments = useMemo(() => snap.attachments.filter((a) => a.caseId === caseId).sort(compareAttachments), [snap.attachments, caseId])
 
-  if (!detail) return <NotFoundPage message="이 관리 건을 찾을 수 없습니다. 삭제되었을 수 있습니다." />
+  if (!detail) return <NotFoundPage message="이 관리 건을 찾을 수 없습니다. 삭제되었거나 다른 탭에서 삭제되었을 수 있습니다." />
   const { serviceCase: c, product, followUps, timeline } = detail
   const closed = isClosedStatus(c.status)
   const items = newestFirst ? [...timeline].reverse() : timeline
@@ -59,13 +59,13 @@ export function CasePage({ caseId }: { caseId: string }) {
   return (
     <>
       <nav className="mb-3 flex flex-wrap items-center text-sm text-stone-500" aria-label="위치">
-        <a href="#/products" className="hover:text-ink hover:underline">
+        <a href="#/products" className="tap hover:text-ink hover:underline">
           내 물건
         </a>
         <span className="mx-1.5" aria-hidden>
           ›
         </span>
-        <a href={productHref(product.id)} className="hover:text-ink hover:underline">
+        <a href={productHref(product.id)} className="tap hover:text-ink hover:underline">
           {product.name}
         </a>
         <span className="mx-1.5" aria-hidden>
@@ -88,7 +88,7 @@ export function CasePage({ caseId }: { caseId: string }) {
               <span data-testid="case-status">
                 <CaseStatusBadge status={c.status} />
               </span>
-              <a href={productHref(product.id)} className="font-semibold text-stone-700 hover:text-brand-700 hover:underline" data-testid="case-product">
+              <a href={productHref(product.id)} className="tap font-semibold text-stone-700 hover:text-brand-700 hover:underline" data-testid="case-product">
                 {product.name}
               </a>
             </div>

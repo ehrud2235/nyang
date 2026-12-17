@@ -39,8 +39,8 @@ type DB = IDBPDatabase<AfterbuySchema>
 const ALL_STORES = ['meta', ...RECORD_STORES] as const
 
 export interface OpenOptions {
-  /** 다른 탭이 새 버전으로 DB를 열려고 할 때 (이 탭은 연결을 닫는다) */
-  onVersionChange?: () => void
+  /** 다른 탭이 새 버전으로 DB를 열거나(upgrade) DB를 지우려 할 때(delete). 이 탭은 연결을 닫는다 */
+  onVersionChange?: (reason: 'upgrade' | 'delete') => void
 }
 
 export async function openIdbRepository(name: string, options: OpenOptions = {}): Promise<IdbRepository> {
@@ -64,9 +64,9 @@ export async function openIdbRepository(name: string, options: OpenOptions = {})
         database.createObjectStore('files', { keyPath: 'id' })
       }
     },
-    blocking() {
+    blocking(_currentVersion, blockedVersion) {
       db.close()
-      options.onVersionChange?.()
+      options.onVersionChange?.(blockedVersion === null ? 'delete' : 'upgrade')
     },
   })
   return new IdbRepository(name, db)
@@ -74,6 +74,32 @@ export async function openIdbRepository(name: string, options: OpenOptions = {})
 
 export async function deleteDatabase(name: string): Promise<void> {
   await deleteDB(name)
+}
+
+/**
+ * DB를 지운다. 이 앱의 다른 탭은 알림을 받고 연결을 닫으므로 보통 바로 지워진다.
+ * 연결을 닫지 않는 곳이 있어 막히면(blocked) blockedTimeoutMs 뒤 'blocked'를 돌려준다.
+ * 이때 삭제 요청은 취소되지 않고, 막던 연결이 닫히면 그때 지워진다.
+ * 큰 DB를 지우는 데 걸리는 시간에는 제한을 두지 않는다(막혔을 때만 기다림을 끊는다).
+ */
+export function deleteDatabaseSafely(name: string, blockedTimeoutMs = 3000): Promise<'deleted' | 'blocked'> {
+  return new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    deleteDB(name, {
+      blocked() {
+        timer ??= setTimeout(() => resolve('blocked'), blockedTimeoutMs)
+      },
+    }).then(
+      () => {
+        clearTimeout(timer)
+        resolve('deleted')
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error instanceof Error ? error : new Error('저장소를 지우지 못했습니다'))
+      },
+    )
+  })
 }
 
 /**

@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "산 다음 · AFTERBUY",
+  "short_name": "산 다음",
+  "description": "구매한 물건의 반품, 보증, 수리, 유지보수를 한곳에서 관리하는 개인용 구매 관리 서비스",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f4f0",
+  "theme_color": "#14715f",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

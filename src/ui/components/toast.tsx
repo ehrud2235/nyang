@@ -62,7 +62,7 @@ export function Toaster() {
           >
             <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
             <span className="flex-1 leading-relaxed">{t.message}</span>
-            <button type="button" className="-m-1 rounded p-1 opacity-60 hover:opacity-100" onClick={() => dismiss(t.id)} aria-label="알림 닫기">
+            <button type="button" className="-m-3.5 rounded p-3.5 opacity-60 hover:opacity-100 sm:-m-1 sm:p-1" onClick={() => dismiss(t.id)} aria-label="알림 닫기">
               <X className="size-4" />
             </button>
           </div>

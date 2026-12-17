@@ -58,13 +58,26 @@ export async function scanJson(chunks: AsyncIterable<Uint8Array>, options: ScanO
   const marker = `\u0000big:${randomNonce()}:`
   const encoder = new TextEncoder()
 
-  const out: Uint8Array[] = []
-  let outBytes = 0
+  // 떼어 내지 않은 텍스트: 늘려 가며 쓰는 버퍼 하나 (짧은 값마다 배열을 따로 만들지 않는다)
+  let buf = new Uint8Array(64 * 1024)
+  let len = 0
+  const write = (bytes: Uint8Array) => {
+    if (len + bytes.length > buf.length) {
+      const grown = new Uint8Array(Math.max(buf.length * 2, len + bytes.length))
+      grown.set(buf.subarray(0, len))
+      buf = grown
+    }
+    buf.set(bytes, len)
+    len += bytes.length
+  }
+  /** 확정된 텍스트 크기 검사 (값을 끝까지 읽어 텍스트에 남기기로 한 뒤에만 센다) */
+  const checkText = () => {
+    if (len > maxText) throw new ScanError('TOO_MUCH_TEXT', '백업 파일의 기록 부분이 비정상적으로 큽니다.')
+  }
   const push = (bytes: Uint8Array) => {
     if (bytes.length === 0) return
-    outBytes += bytes.length
-    if (outBytes > maxText) throw new ScanError('TOO_MUCH_TEXT', '백업 파일의 기록 부분이 비정상적으로 큽니다.')
-    out.push(bytes.slice())
+    write(bytes)
+    checkText()
   }
 
   const big: Blob[] = []
@@ -73,15 +86,32 @@ export async function scanJson(chunks: AsyncIterable<Uint8Array>, options: ScanO
   let bomMatched = 0
   let inString = false
   let escape = false
-  let parts: Uint8Array[] = []
+  /** 읽는 중인 문자열 값이 텍스트 버퍼에서 시작한 곳 (여는 따옴표 다음) */
+  let stringStart = 0
   let partBytes = 0
+  /** threshold를 넘어 떼어 내는 중인 값의 조각 */
+  let parts: Uint8Array[] = []
   let diverted = false
+
+  const startString = () => {
+    write(Uint8Array.of(QUOTE))
+    stringStart = len
+    inString = true
+  }
 
   const appendString = (bytes: Uint8Array) => {
     if (bytes.length === 0) return
-    parts.push(bytes.slice())
     partBytes += bytes.length
-    if (!diverted && partBytes > threshold) diverted = true
+    if (diverted) {
+      parts.push(bytes.slice())
+    } else if (partBytes > threshold) {
+      // 지금까지 버퍼에 쓴 부분과 이번 조각을 떼어 내고, 여는 따옴표도 버퍼에서 거둔다
+      diverted = true
+      parts = [buf.slice(stringStart, len), bytes.slice()]
+      len = stringStart - 1
+    } else {
+      write(bytes)
+    }
     if (diverted && partBytes > maxValue) throw new ScanError('VALUE_TOO_LONG', '백업 파일 안에 비정상적으로 긴 값이 있습니다.')
   }
 
@@ -91,8 +121,6 @@ export async function scanJson(chunks: AsyncIterable<Uint8Array>, options: ScanO
       // JSON 문자열 안의 NUL은 \u0000으로 써야 한다
       push(encoder.encode(JSON.stringify(`${marker}${big.length - 1}`)))
     } else {
-      push(Uint8Array.of(QUOTE))
-      for (const p of parts) push(p)
       push(Uint8Array.of(QUOTE))
     }
     parts = []
@@ -117,6 +145,9 @@ export async function scanJson(chunks: AsyncIterable<Uint8Array>, options: ScanO
       chunk = chunk.subarray(k)
     }
     let i = 0
+    // 이 조각에서 다음 역슬래시 위치 (-1: 더 없음). 문자열마다 조각 끝까지 다시 찾으면
+    // 짧은 문자열이 많은 기록 데이터에서 (문자열 수 × 조각 크기)만큼 걸리므로 한 번 찾은 위치를 다시 쓴다.
+    let nextBackslash = chunk.indexOf(BACKSLASH)
     while (i < chunk.length) {
       if (!inString) {
         const q = chunk.indexOf(QUOTE, i)
@@ -133,7 +164,7 @@ export async function scanJson(chunks: AsyncIterable<Uint8Array>, options: ScanO
         }
         push(chunk.subarray(i, end))
         if (q === -1) break
-        inString = true
+        startString()
         i = q + 1
         continue
       }
@@ -144,7 +175,8 @@ export async function scanJson(chunks: AsyncIterable<Uint8Array>, options: ScanO
         continue
       }
       const q = chunk.indexOf(QUOTE, i)
-      const bs = chunk.indexOf(BACKSLASH, i)
+      if (nextBackslash !== -1 && nextBackslash < i) nextBackslash = chunk.indexOf(BACKSLASH, i)
+      const bs = nextBackslash
       if (bs !== -1 && (q === -1 || bs < q)) {
         if (bs + 1 < chunk.length) {
           appendString(chunk.subarray(i, bs + 2))
@@ -169,15 +201,9 @@ export async function scanJson(chunks: AsyncIterable<Uint8Array>, options: ScanO
   if (!started) throw new ScanError('NOT_JSON', NOT_JSON_MESSAGE)
   if (inString) throw new ScanError('TRUNCATED', '파일이 중간에 끊겨 있습니다. 백업 파일이 다 내려받아지지 않았거나 손상되었습니다.')
 
-  const all = new Uint8Array(outBytes)
-  let at = 0
-  for (const p of out) {
-    all.set(p, at)
-    at += p.length
-  }
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(all)
+    text = new TextDecoder('utf-8', { fatal: true }).decode(buf.subarray(0, len))
   } catch {
     throw new ScanError('BAD_ENCODING', '파일의 글자 인코딩(UTF-8)이 올바르지 않습니다. 백업 파일이 손상되었습니다.')
   }

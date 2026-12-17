@@ -261,7 +261,7 @@ function PendingRow({ item, duplicate, onRemove, onForce }: { item: PendingFile;
         <button
           type="button"
           onClick={onRemove}
-          className="-mr-1 grid size-9 shrink-0 place-items-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-ink"
+          className="-mr-1 grid size-11 shrink-0 place-items-center rounded-lg text-stone-500 hover:bg-stone-100 hover:text-ink sm:size-9"
           aria-label={`${item.name} 빼기`}
         >
           <X className="size-4" aria-hidden />

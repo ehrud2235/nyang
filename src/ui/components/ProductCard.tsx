@@ -22,11 +22,11 @@ function purchaseLine(p: Product): string {
 }
 
 /** 카드 보기 */
-export function ProductCard({ product, extra, note }: { product: Product; extra?: ReactNode; note?: ReactNode }) {
+export function ProductCard({ product, extra, note, match }: { product: Product; extra?: ReactNode; note?: ReactNode; match?: ReactNode }) {
   return (
     <a
       href={productHref(product.id)}
-      className="group flex h-full flex-col rounded-2xl border border-line bg-white p-4 outline-none transition hover:border-brand-500/50 hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand-100"
+      className="defer-paint group flex h-full flex-col rounded-2xl border border-line bg-white p-4 outline-none transition hover:border-brand-500/50 hover:shadow-md focus-visible:ring-4 focus-visible:ring-brand-100"
       data-testid="product-card"
     >
       <div className="flex items-start gap-3">
@@ -42,16 +42,17 @@ export function ProductCard({ product, extra, note }: { product: Product; extra?
       <p className="mt-3 text-sm text-stone-600">{purchaseLine(product)}</p>
       {extra && <div className="mt-3 flex flex-wrap gap-1.5">{extra}</div>}
       {note && <div className="mt-2 text-[13px] text-stone-500">{note}</div>}
+      {match && <div className="mt-2">{match}</div>}
     </a>
   )
 }
 
 /** 목록 보기 */
-export function ProductRow({ product, extra, note }: { product: Product; extra?: ReactNode; note?: ReactNode }) {
+export function ProductRow({ product, extra, note, match }: { product: Product; extra?: ReactNode; note?: ReactNode; match?: ReactNode }) {
   return (
     <a
       href={productHref(product.id)}
-      className="group flex items-center gap-3 px-4 py-3 outline-none hover:bg-stone-50 focus-visible:bg-brand-50"
+      className="defer-paint group flex items-center gap-3 px-4 py-3 outline-none [contain-intrinsic-size:auto_4.5rem] hover:bg-stone-50 focus-visible:bg-brand-50"
       data-testid="product-row"
     >
       <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-600">
@@ -64,6 +65,7 @@ export function ProductRow({ product, extra, note }: { product: Product; extra?:
         </p>
         <p className="truncate text-sm text-stone-500">{purchaseLine(product)}</p>
         {note && <div className="truncate text-[13px] text-stone-500">{note}</div>}
+        {match}
       </div>
       {extra && <div className="hidden flex-wrap justify-end gap-1.5 sm:flex">{extra}</div>}
       <ChevronRight className="size-4 shrink-0 text-stone-400" aria-hidden />
