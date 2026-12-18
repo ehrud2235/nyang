@@ -5,7 +5,15 @@
 구매한 물건의 반품, 교환, 보증기간, 수리, 유지보수를 한곳에서 관리하는 개인용 웹 앱입니다.
 데이터는 이 브라우저(IndexedDB)에만 저장되며 서버로 전송되지 않습니다.
 
-## 실행
+## Windows에서 실행 (가장 쉬운 방법)
+
+1. Node.js LTS를 설치합니다: https://nodejs.org/ko/download (20.19 이상의 20.x, 또는 22.12 이상)
+2. 이 폴더의 **`start-windows.cmd`를 더블클릭**합니다. 처음에는 구성 요소를 설치하느라 몇 분 걸리고, 끝나면 브라우저에 `http://localhost:5180`이 열립니다.
+3. 검은 창을 닫으면 앱 서버가 멈춥니다. 다음에도 같은 파일을 실행하세요. 이미 실행 중이면 브라우저만 엽니다.
+
+> 실제 Windows PC에서 확인할 항목과 결과는 `docs/WINDOWS_TEST.md`에 적습니다. Phase 7 완료 시점에는 아직 실제 Windows에서 확인하지 않았습니다.
+
+## 실행 (개발자)
 
 ```bash
 npm install
@@ -30,3 +38,5 @@ npm run test:e2e   # 브라우저 E2E (Playwright, 처음 한 번: npx playwrigh
 ## 문서
 - 설계서 원문: `docs/source/DESIGN_DOCUMENT.md`
 - 개발 문서: `docs/` (제품 브리프, 사용자 여정, 정보 구조, 요구사항, 아키텍처, 데이터 모델, 구현 계획, 테스트 계획, 결정 기록, 구현 기록, 사용성 점검 기록)
+- 최종 보고서: `docs/FINAL_REPORT.md` (요구사항 상태, 테스트 결과, 알려진 제한, 미확인 항목)
+- 실제 Windows PC 확인표: `docs/WINDOWS_TEST.md`

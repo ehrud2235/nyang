@@ -188,7 +188,7 @@ interface Repository {
 - 개발: `npm run dev`. 확인용 빌드: `npm run build` → `npm run preview`.
   - 둘 다 **고정 포트 5180**(strictPort)을 쓴다.
   - IndexedDB는 출처(프로토콜+호스트+포트)별로 분리된다. 포트가 바뀌면 데이터가 "사라진 것처럼" 보이는 사고를 막기 위해서다.
-- Windows: `start-windows.cmd`를 두 번 클릭하면 설치(최초 1회), 빌드, 미리보기 서버 실행, 브라우저 열기까지 진행된다. 항상 `http://localhost:5180`으로 접속한다.
+- Windows: `start-windows.cmd`를 두 번 클릭하면 Node.js 버전 확인, 설치(처음 한 번과 잠금 파일이 바뀐 뒤), 빌드, 미리보기 서버 실행, 브라우저 열기까지 진행된다. 이미 실행 중이면 브라우저만 연다. 항상 `http://localhost:5180`으로 접속한다(DEC-70). 실제 Windows에서의 실행은 아직 확인하지 않았다(`docs/WINDOWS_TEST.md`).
 - 정적 호스팅: `dist/`를 그대로 올린다(상대 경로 base `./`).
 
 ## 10. 위험 분석

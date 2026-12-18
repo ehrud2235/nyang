@@ -1,5 +1,5 @@
 // UT-BK: 백업 만들기·검사·복구 (R-12, NFR-04, DATA_MODEL §6, TC-13·TC-14)
-import { describe, expect, it } from 'vitest'
+import { afterAll, describe, expect, it } from 'vitest'
 import { openIdbRepository, type IdbRepository } from '../../src/data/idbRepository'
 import type { Repository } from '../../src/data/repository'
 import { backupFileName, backupStatus, canonicalJson, checksumInput } from '../../src/domain/backup'
@@ -495,29 +495,60 @@ describe('UT-BK-06 쓰는 중에 실패하면 기존 데이터는 그대로다 (
 })
 
 describe('UT-BK-07 백업 권장', () => {
-  const ws = { id: 'w', name: '테스트', kind: 'PERSONAL' as const, schemaVersion: 1, createdAt: '2026-12-01T01:00:00.000Z' }
+  // 날짜 경계는 사용자 기기의 시간대로 센다. 고정 UTC 시각은 음수 시간대에서 전날이 되므로, 현지 시각으로 만든다.
+  const at = (month: number, day: number, hour = 10) => new Date(2026, month - 1, day, hour).toISOString()
+  const ws = { id: 'w', name: '테스트', kind: 'PERSONAL' as const, schemaVersion: 1, createdAt: at(12, 1) }
   const status = (over: Partial<Snapshot>, today: string) => backupStatus(snapshotOf({ workspace: ws, ...over }), today)
   const one = [{ id: 'p' } as Snapshot['products'][number]]
 
   it('물건이 없으면 권하지 않는다', () => {
-    expect(status({ activity: { lastModifiedAt: '2026-12-02T00:00:00.000Z' } }, '2027-03-01').due).toBe(false)
+    expect(status({ activity: { lastModifiedAt: at(12, 2) } }, '2027-03-01').due).toBe(false)
   })
 
   it('백업한 적이 없으면 관리 공간을 만든 지 14일부터 권한다', () => {
-    const over = { products: one, activity: { lastModifiedAt: '2026-12-02T00:00:00.000Z' } }
+    const over = { products: one, activity: { lastModifiedAt: at(12, 2) } }
     expect(status(over, '2026-12-14')).toMatchObject({ changedSinceBackup: true, daysSince: 13, due: false })
     expect(status(over, '2026-12-15')).toMatchObject({ daysSince: 14, due: true })
   })
 
   it('마지막 백업 뒤에 바뀐 것이 있고 14일이 지났을 때만', () => {
-    const backedUp = { lastBackupAt: '2026-12-10T01:00:00.000Z', lastRestoreAt: null }
-    expect(status({ products: one, backup: backedUp, activity: { lastModifiedAt: '2026-12-09T00:00:00.000Z' } }, '2027-06-01')).toMatchObject({ changedSinceBackup: false, due: false })
-    const changed = { products: one, backup: backedUp, activity: { lastModifiedAt: '2026-12-11T00:00:00.000Z' } }
+    const backedUp = { lastBackupAt: at(12, 10), lastRestoreAt: null }
+    expect(status({ products: one, backup: backedUp, activity: { lastModifiedAt: at(12, 9) } }, '2027-06-01')).toMatchObject({ changedSinceBackup: false, due: false })
+    const changed = { products: one, backup: backedUp, activity: { lastModifiedAt: at(12, 11) } }
     expect(status(changed, '2026-12-23').due).toBe(false)
     expect(status(changed, '2026-12-24').due).toBe(true)
   })
 
+  it('하루의 끝과 시작: 현지 자정 직전에 만든 공간은 그날로 센다', () => {
+    const late = { ...ws, createdAt: new Date(2026, 11, 1, 23, 59, 59).toISOString() }
+    const early = { ...ws, createdAt: new Date(2026, 11, 2, 0, 0, 1).toISOString() }
+    const over = { products: one, activity: { lastModifiedAt: at(12, 3) } }
+    expect(backupStatus(snapshotOf({ workspace: late, ...over }), '2026-12-15')).toMatchObject({ daysSince: 14, due: true })
+    expect(backupStatus(snapshotOf({ workspace: early, ...over }), '2026-12-15')).toMatchObject({ daysSince: 13, due: false })
+  })
+
   it('정렬된 JSON은 키 순서와 무관하다', () => {
     expect(canonicalJson({ b: 1, a: [{ d: null, c: '가' }], e: undefined })).toBe('{"a":[{"c":"가","d":null}],"b":1}')
+  })
+})
+
+describe('UT-BK-07 백업 권장 · 사용자 지역 날짜 기준', () => {
+  const original = process.env.TZ
+  afterAll(() => {
+    if (original === undefined) delete process.env.TZ
+    else process.env.TZ = original
+  })
+  // 같은 순간(UTC 2026-12-01 15:30)에 서울은 2일 00:30, LA는 1일 07:30
+  const createdAt = new Date(Date.UTC(2026, 11, 1, 15, 30, 0)).toISOString()
+  const snap = () => snapshotOf({ workspace: { id: 'w', name: '테스트', kind: 'PERSONAL', schemaVersion: 1, createdAt }, products: [{ id: 'p' } as Snapshot['products'][number]], activity: { lastModifiedAt: createdAt } })
+
+  it.each([
+    ['Asia/Seoul', 13, false],
+    ['America/Los_Angeles', 14, true],
+    ['Pacific/Kiritimati', 13, false],
+    ['Pacific/Pago_Pago', 14, true],
+  ] as const)('%s: 2026-12-15에 %i일째, 권장 %s', (tz, days, due) => {
+    process.env.TZ = tz
+    expect(backupStatus(snap(), '2026-12-15')).toMatchObject({ daysSince: days, due })
   })
 })

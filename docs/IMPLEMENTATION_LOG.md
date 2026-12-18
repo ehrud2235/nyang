@@ -1,13 +1,13 @@
 # 구현 기록 (IMPLEMENTATION_LOG)
 
 ## ▶ 재개 지점 (항상 최신으로 유지)
-- 현재 단계: **Phase 6 완료** (내 물건 통합 검색·필터 6종·정렬·주소에 조건 저장, 샘플 체험 공간(별도 저장소·배너·끝내기), 모든 데이터 삭제, 휴대폰 360px·누름 영역 44px·상세 구역 바로가기, PWA(오프라인·새 버전 배너·설치), 빈 화면·대시보드 점검, 물건 500개 속도(백업 스캐너 32초 → 0.3초), 사용성 점검 기록 `docs/USABILITY_REVIEW.md`)
-- 다음 작업: **Phase 7 최종 검증** (전체 회귀, 시나리오 A~F 재현과 단계·소요 시간 기록, 날짜·재실행·새 브라우저 테스트, `start-windows.cmd`와 `docs/WINDOWS_TEST.md` 체크리스트, 연결된 Windows PC가 있으면 실제 검증·없으면 "미실시"로 보고, `docs/FINAL_REPORT.md`)
+- 현재 단계: **Phase 7 완료 (최종 검증)** — 전체 회귀(단위·통합 368개, E2E 53개), 12개 시간대에서 단위 테스트 전체 실행, 시나리오 A~F 자동 재현(`tests/e2e/scenarios.spec.ts`), Windows 실행 파일(`start-windows.cmd`)과 확인표(`docs/WINDOWS_TEST.md`), 최종 보고서(`docs/FINAL_REPORT.md`). **실제 Windows PC 확인과 사람 대상 사용성 측정은 미실시.**
+- 다음 작업: 사용자 Windows PC에서 `docs/WINDOWS_TEST.md` 확인(PC를 연결하면 명령이 필요한 항목은 함께 진행 가능), 사람이 직접 하는 시나리오 시간 측정, `docs/FINAL_REPORT.md` §10의 향후 작업.
 - 브랜치: `claude/practical-pasteur-i4g5th`
 - 재개 방법:
-  1. `npm install`
+  1. `npm install` (Windows는 `start-windows.cmd`)
   2. `npm run check` (타입 검사 + 단위 + E2E)로 현재 상태가 모두 통과하는지 확인한다.
-  3. 이 문서의 마지막 Phase 기록과 "다음 Phase 주의 사항"부터 이어 간다.
+  3. `docs/FINAL_REPORT.md`와 이 문서의 Phase 7 기록부터 이어 간다.
 
 ---
 
@@ -497,7 +497,7 @@ PRODUCT_BRIEF, USER_JOURNEY, INFORMATION_ARCHITECTURE, REQUIREMENTS, ARCHITECTUR
 - 관리 센터 검색·필터는 Phase 2~4 것을 그대로 썼다(DEC-65). 관리 센터에 물건 필터(구매처·보증)는 없다.
 - DATA_MODEL 초안의 관리 상태 "7일 이내 일정 있음"은 필터로 두지 않았다(DEC-64). 정보 구조 문서의 목록을 따랐다.
 - 체험 공간은 시작 화면과 물건이 없는 대시보드에서만 연다. 물건이 있는 실제 공간에서는 권하지 않는다(DEC-66).
-- 화면별 코드 나누기는 하지 않았다(앱 전체 JS 약 494kB, gzip 약 159kB). 체험 데이터만 나눴다(DEC-69).
+- 화면별 코드 나누기는 하지 않았다(앱 전체 JS 약 519kB, gzip 약 159kB — Phase 7에서 "약 494kB"를 Vite 보고값으로 바로잡음). 체험 데이터만 나눴다(DEC-69).
 - 사용성 점검은 에이전트의 휴리스틱 점검이다. **사람 대상 사용성 테스트는 하지 않았다**(`docs/USABILITY_REVIEW.md` §8).
 - 실제 휴대폰(iOS Safari·안드로이드 실기기), 화면 낭독기, Windows PC에서의 설치·오프라인·새 버전 동작은 확인하지 않았다.
 
@@ -507,3 +507,87 @@ PRODUCT_BRIEF, USER_JOURNEY, INFORMATION_ARCHITECTURE, REQUIREMENTS, ARCHITECTUR
 - `start-windows.cmd`는 빌드 → 미리보기를 실행해야 한다(개발 서버로는 오프라인·설치를 확인할 수 없다).
 - E2E를 연달아 돌릴 때 직전 미리보기가 덜 꺼지면 Vite 8이 "Found another Vite preview process"로 거부한다. 잠시 기다렸다 다시 돌린다(테스트 실패가 아니다).
 - 레코드에 필드를 더하면 검색 색인(`buildSearchIndex`)에도 넣을지 정한다(DEC-63: 사용자가 쓴 글만).
+
+---
+
+## Phase 7 — 최종 검증 (2026-12-18)
+
+### 구현 범위
+앱 소스(`src/`)는 바꾸지 않았다. 테스트·실행 파일·문서만 더하고 버전을 0.7.0으로 올렸다.
+
+| 항목 | 파일 | 내용 |
+|---|---|---|
+| 시나리오 재현 | `tests/e2e/scenarios.spec.ts`(신규) | 시나리오 A~F를 사람 순서대로 수행. 사람 조작만 세는 기록기(단계별 조작 수·기계 시간을 콘솔 `SCENARIO` 줄과 테스트 주석으로), 조작 수 고정 검사, 시나리오 A에서 앱 주소 밖 요청 0건(NFR-05), D는 자정을 넘겨 D-8 → D-7, E는 브라우저 재실행 뒤 첨부 SHA-256, F는 새 브라우저 복구와 바뀐 파일 거부 |
+| 시간대 테스트 보강 | `tests/unit/backup.test.ts` | UT-BK-07을 현지 시각으로 만들고, 자정 직전·직후 경계와 같은 순간을 시간대 4종에서 세는 테스트를 더함 |
+| 오류 문장 테스트 | `tests/unit/errors.test.ts`(신규) | UT-ERR-01: 저장 공간 부족(이름·메시지·DOMException), 버전·연결 끊김·알 수 없는 오류, 입력 오류·없는 대상·일반 오류·null(NFR-09) |
+| Windows 실행 | `start-windows.cmd`·`.gitattributes`(신규) | Node 버전 확인 → 이미 실행 중 확인 → 처음·업데이트 뒤에만 `npm ci` → 빌드 → 미리보기와 브라우저 열기. UTF-8(BOM 없음)·CRLF(DEC-70) |
+| Windows 확인표 | `docs/WINDOWS_TEST.md`(신규) | 36개 항목(W-01~W-60)과 결과 칸, 자동 테스트와의 관계 |
+| 최종 보고서 | `docs/FINAL_REPORT.md`(신규) | 요구사항 상태, 모듈, 테스트 ID와 결과, 환경, 설계 대비 차이, 미완성, 알려진 버그·제한, Windows 결과, 백업·복구 검증, 향후 작업 |
+| 버전 | `package.json`·`package-lock.json` | 0.7.0 (DEC-71) |
+| 문서 | README, TEST_PLAN, USER_JOURNEY, ARCHITECTURE, DECISIONS | Windows 실행 안내, 시간대 회귀·시나리오 표·UT-BK-07·확인표 상태, 시나리오 측정 안내·A 5단계 바로잡기, 실행 환경, DEC-70·71과 DEC-69 크기 표기 |
+
+### 테스트 결과
+**ENV-CLOUD-UNIT** (Linux 컨테이너, Node 22.23.5, Vitest 5.1.2 + fake-indexeddb 6.2.9) — 22개 파일, 368개 테스트 모두 통과(Phase 6의 360개 + 새 8개: UT-BK-07 5개, UT-ERR-01 3개).
+
+**ENV-CLOUD-TZ** — 단위 테스트 전체를 `TZ`만 바꿔 12개 시간대에서 실행: UTC, Asia/Seoul, America/Los_Angeles, Pacific/Pago_Pago, Etc/GMT+12, Pacific/Kiritimati, Asia/Kathmandu, America/St_Johns, Australia/Lord_Howe, Pacific/Chatham, Europe/Berlin, America/Sao_Paulo. 모두 368개 통과. 처음 실행에서는 LA·파고파고에서 UT-BK-07 2개가 실패했다(TEST-P7-01).
+
+**ENV-CLOUD-E2E** (같은 컨테이너, Playwright 1.63.0 + Chromium build 1243 **헤드리스**, 빌드본 :5180, ko-KR, Asia/Seoul, 기준 시각에서 흐르는 시계) — 53개 테스트(PC 46, 모바일 7) 모두 통과(42.8초).
+
+| 시나리오 | 사람 조작 수 | 기계 시간 | 단계(조작 수) |
+|---|---|---|---|
+| A | 12 | 382ms | 등록 화면 열기(1) · 구매 정보(6) · 반품 마감·보증(2) · 영수증(1) · 저장(1) · 대시보드(1) |
+| B | 4 | 164ms | 검색(2) · 보증 배지(0) · 상세(1) · 뒤로(1) |
+| C | 20 | 727ms | 수리 접수(6) · 진행 중(5) · 완료(6) · 대시보드(2) · 타임라인(1) |
+| D | 13 | 510ms | 유지보수 등록(6) · 7일 전 알림(1) · 완료(4) · 이력(2) |
+| E | 4 | 409ms | 다시 열기(1) · 내 물건 → 상세(2) · 첨부(1) |
+| F | 6 | 712ms | 백업 파일(2) · 다른 브라우저에서 고르기(3) · 복구(1) |
+
+기계 시간은 참고값이다. **사람이 걸린 시간은 측정하지 않았다**(목표 A 1분, B 10초, C 1분 — `docs/WINDOWS_TEST.md` §3).
+
+E2E-N06(같은 전체 실행): 백업 검사 324ms · 복구 503ms · 앱 열기 341ms, 가운데 값 대시보드 71ms, 내 물건(500개) 91ms, 관리 센터 60ms, 검색 58·48·48ms.
+
+**ENV-CLOUD-CLEAN**
+- 시작: Phase 6 커밋(7f819b7)을 새로 복제했다. `npm ci`(67개 패키지)·`npm run typecheck`·단위 360개·`npm run build`·E2E 47개(39.0초) 모두 통과.
+- 끝: 커밋할 파일(`git ls-files -co --exclude-standard`)만 새 폴더에 복사했다. `npm ci`(67개 패키지, 약 3초)·타입 검사·단위 368개·빌드·E2E 53개(42.6초) 모두 통과. 빌드의 서비스 워커 버전이 작업 폴더 빌드와 같은 `2d362afcc412`라, 빌드 결과가 폴더와 무관하게 같다.
+
+**Windows 실행 파일(부분 확인, Linux)** — cmd는 실행할 수 없어 다음만 확인했다.
+- 안의 Node 확인 세 줄을 따로 실행했다.
+  - 버전 판정: 18.20.0·20.18.1·21.7.3·22.11.0은 거부, 20.19.0·22.12.0·23.0.0·24.11.1은 통과.
+  - 5180 상태: 이 앱이 실행 중이면 0, 다른 프로그램이 응답하면 2, 아무것도 없으면 1.
+  - 설치 필요 판정: 잠금 파일이 설치 기록보다 새로우면 설치.
+- `npm ci --os=win32 --cpu=x64 --ignore-scripts`로 잠금 파일을 풀었다. Windows x64용 rolldown·tailwind oxide·lightningcss·typescript 패키지가 설치되고 Linux용은 설치되지 않았다.
+- 파일 형식: UTF-8(BOM 없음), CRLF 81줄, 첫 세 줄 ASCII.
+- **cmd.exe에서의 실행(한글 출력, 레이블 이동, `--open`으로 브라우저 열기)은 미확인.**
+
+변이 검사(소스를 잠시 바꿔 테스트가 잡는지 확인한 뒤 원복, 바이트 비교로 원복 확인):
+
+| 변이 | 결과 |
+|---|---|
+| 기록 시각의 날짜를 현지 날짜 대신 UTC 날짜(`ts.slice(0, 10)`)로 | UT-BK-07 시간대 테스트 2개(서울·키리티마티)가 잡음 |
+| 유지보수 임박 기준 7일 → 6일 (빌드본) | 시나리오 D가 잡음(자정 뒤 D-7이 '지금 처리할 일'에 없음) |
+| `index.html`에 외부 이미지 요청 추가 (빌드본) | 시나리오 A가 잡음(앱 주소 밖 요청 목록) |
+
+**ENV-WIN**: **미실시.** 이 세션에 연결된 Windows PC가 없다(연결 가능한 PC 폴더 목록이 비어 있음). `docs/WINDOWS_TEST.md` 36개 항목 모두 결과 없음.
+
+### 발견해서 고친 문제
+| ID | 내용 | 발견 | 조치 |
+|---|---|---|---|
+| TEST-P7-01 | UT-BK-07이 UTC 고정 시각(`…T01:00:00Z`)을 써서, 음수 시간대(LA·파고파고)에서는 그 시각이 전날이 되어 실패 | 시간대 회귀 실행 | 시각을 현지 시각으로 만들고, 자정 경계와 시간대 4종 테스트를 더함. 앱 동작(현지 날짜로 센다)은 맞았음 |
+| TEST-P7-02 | 시나리오 E: 같은 메모가 물건 정보와 타임라인 변경 기록 두 곳에 있어 선택자가 모호 | 첫 실행 | 글자가 정확히 같은 요소만 찾음 |
+| TEST-P7-03 | NFR-09 오류 문장(`describeError`)에 직접 테스트가 없었음 | 요구사항 대조 | UT-ERR-01 |
+| TEST-P7-04 | NFR-05(외부 요청 없음)를 확인하는 자동 테스트가 없었음 | 요구사항 대조 | 시나리오 A에서 앱 주소 밖 요청 0건 검사 |
+| DOC-P7-05 | DEC-69와 Phase 6 기록의 "약 494kB"는 KiB 값 | 빌드 보고와 대조 | Vite 보고값 "약 519kB(gzip 약 159kB)"로 |
+| DOC-P7-06 | USER_JOURNEY 시나리오 A 5단계 "다음 일정에 보증 만료일" ↔ 구현(30일 안의 일만, DEC-31) | 시나리오 재현 | 문서를 구현에 맞춤(먼 보증 만료일은 머리글 배지) |
+| PROC-P7-07 | 실행 파일의 "이미 실행 중" 판정을 시험하려고 직접 띄운 미리보기 서버가 꺼지지 않음(npx 래퍼만 종료) | 결과 검토(두 번째 판정이 0) | 실제 vite 프로세스를 PID로 종료하고 다시 시험 |
+
+### 설계 대비 차이 / 남은 일
+- **실제 Windows PC 확인: 미실시.** 결과 없이 실행 파일과 확인표만 준비했다.
+- **사람 대상 시나리오 시간 측정: 미실시.** 자동 재현의 조작 수와 기계 시간만 있다.
+- 시나리오 A의 날짜: USER_JOURNEY의 구매일 12.01·반품 마감 12.08을 그대로 쓰고, 자동 재현의 '오늘'을 12.05로 두어 D-3('지금 처리할 일')이 되게 했다.
+- E2E는 `Asia/Seoul`에 고정한다. 다른 시간대의 화면은 단위 테스트(12개 시간대)로만 확인했다.
+- 앱 소스는 바꾸지 않았다. Phase 6 이후 사용자 기능의 추가·삭제·축소, 데이터 모델 변경은 없다.
+
+### 다음 단계 주의 사항
+- Windows 확인 결과는 `docs/WINDOWS_TEST.md`의 결과 칸과 이 기록에 ENV-WIN으로 따로 남긴다. 클라우드 결과와 섞지 않는다.
+- Windows에서 문제가 나오면 먼저 같은 흐름의 자동 테스트(`docs/WINDOWS_TEST.md` §10)가 왜 못 잡았는지 보고, 잡을 수 있으면 테스트를 더한다.
+- 시나리오 흐름을 바꾸면 `scenarios.spec.ts`의 조작 수 검사가 실패한다. 의도한 변경이면 수와 USER_JOURNEY·TEST_PLAN의 수를 함께 고친다.
